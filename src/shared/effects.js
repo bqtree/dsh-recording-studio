@@ -1,0 +1,136 @@
+/**
+ * Effect parameters and presets shared by live preview, offline export and UI.
+ */
+
+export const DEFAULT_PARAMS = Object.freeze({
+  hpHz: 0,
+  lowDb: 0,
+  midDb: 0,
+  highDb: 0,
+  sibDb: 0,
+  compEnabled: false,
+  compThreshold: -18,
+  compRatio: 3,
+  reverbDecay: 1.8,
+  reverbWet: 0,
+  delayTime: 0.25,
+  delayFeedback: 0.25,
+  delayWet: 0,
+  outputDb: 0,
+  limiter: true,
+});
+
+export const PRESET_ORDER = ['flat', 'asmr', 'whisper', 'dry', 'trigger', 'warm', 'voice', 'podcast'];
+
+export const PRESETS = Object.freeze({
+  flat: { ...DEFAULT_PARAMS },
+  voice: {
+    ...DEFAULT_PARAMS,
+    hpHz: 80,
+    lowDb: -2,
+    midDb: 3,
+    highDb: 1.5,
+    sibDb: -2.5,
+    compEnabled: true,
+    compThreshold: -20,
+    compRatio: 3,
+    reverbDecay: 1.2,
+    reverbWet: 0.08,
+    delayWet: 0,
+  },
+  podcast: {
+    ...DEFAULT_PARAMS,
+    hpHz: 100,
+    lowDb: -3,
+    midDb: 2,
+    highDb: 1,
+    sibDb: -2,
+    compEnabled: true,
+    compThreshold: -22,
+    compRatio: 4,
+    reverbWet: 0,
+    delayWet: 0,
+  },
+  warm: {
+    ...DEFAULT_PARAMS,
+    hpHz: 60,
+    lowDb: 2,
+    midDb: -0.5,
+    highDb: -1.5,
+    sibDb: -2.5,
+    compEnabled: true,
+    compThreshold: -18,
+    compRatio: 2,
+    reverbDecay: 1.5,
+    reverbWet: 0.08,
+    delayWet: 0,
+  },
+  asmr: {
+    ...DEFAULT_PARAMS,
+    hpHz: 70,
+    lowDb: -1,
+    midDb: 1,
+    highDb: 0.5,
+    sibDb: -2,
+    compEnabled: true,
+    compThreshold: -20,
+    compRatio: 2,
+    reverbDecay: 1.2,
+    reverbWet: 0.06,
+    delayWet: 0,
+  },
+  whisper: {
+    ...DEFAULT_PARAMS,
+    hpHz: 80,
+    lowDb: -1.5,
+    midDb: 1.5,
+    highDb: 1,
+    sibDb: -2,
+    compEnabled: true,
+    compThreshold: -22,
+    compRatio: 2,
+    reverbDecay: 1,
+    reverbWet: 0.04,
+    delayWet: 0,
+  },
+  dry: {
+    ...DEFAULT_PARAMS,
+    hpHz: 30,
+    limiter: true,
+  },
+  trigger: {
+    ...DEFAULT_PARAMS,
+    hpHz: 50,
+    lowDb: -0.5,
+    midDb: 0.5,
+    highDb: 0.5,
+    sibDb: 1,
+    compEnabled: true,
+    compThreshold: -20,
+    compRatio: 1.5,
+    reverbDecay: 1,
+    reverbWet: 0.03,
+    delayWet: 0,
+  },
+});
+
+export function paramsForPreset(id) {
+  return { ...(PRESETS[id] || PRESETS.flat) };
+}
+
+/** Used by tests to keep presets inside the same bounds the UI exposes. */
+export const PARAM_BOUNDS = Object.freeze({
+  hpHz: [0, 200],
+  lowDb: [-12, 12],
+  midDb: [-12, 12],
+  highDb: [-12, 12],
+  sibDb: [-12, 6],
+  compThreshold: [-40, -6],
+  compRatio: [1, 12],
+  reverbDecay: [0.2, 5],
+  reverbWet: [0, 1],
+  delayTime: [0.05, 0.8],
+  delayFeedback: [0, 0.7],
+  delayWet: [0, 1],
+  outputDb: [-12, 12],
+});

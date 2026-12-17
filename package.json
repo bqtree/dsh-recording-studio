@@ -1,0 +1,68 @@
+{
+  "name": "@local/dsh-recording-studio",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "A lightweight ASMR solo recording, editing and effects studio inside DeepSeek Harness.",
+  "license": "MIT",
+  "author": "bqtree",
+  "homepage": "https://github.com/bqtree/dsh-recording-studio#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bqtree/dsh-recording-studio.git"
+  },
+  "bugs": {
+    "url": "https://github.com/bqtree/dsh-recording-studio/issues"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "asmr",
+    "recording",
+    "audio-editor",
+    "web-audio"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.3",
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "src/host",
+    "src/shared",
+    "cordis.patch.yml",
+    "locale",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "test": "node --test \"tests/**/*.test.mjs\"",
+    "test:coverage": "node --test --experimental-test-coverage \"tests/**/*.test.mjs\"",
+    "check": "npm run build && npm test",
+    "prepack": "npm run build"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "wavesurfer.js": "^7.12.1"
+  }
+}

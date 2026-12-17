@@ -1,0 +1,309 @@
+/**
+ * Host-side recording store. The browser renders and records audio; the Host
+ * only persists finished WAV files to a configured directory.
+ */
+import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { MAX_SAVE_BYTES } from '../shared/limits.js';
+
+export { MAX_SAVE_BYTES };
+const LIST_LIMIT = 100;
+
+export function createStudioApi({ outputDir, version = '0.1.0', now = () => new Date() }) {
+  const resolvedDir = path.resolve(outputDir);
+  const draftDir = path.join(resolvedDir, '.drafts');
+  const draftAudioPath = path.join(draftDir, 'current.wav');
+  const draftMetaPath = path.join(draftDir, 'current.json');
+
+  async function ensureDir() {
+    await mkdir(resolvedDir, { recursive: true });
+  }
+
+  function safeName(input) {
+    let base = String(input ?? '').normalize('NFC').trim();
+    try {
+      base = decodeURIComponent(base);
+    } catch {
+      /* keep the raw text when it is not percent-encoded */
+    }
+    base = base.replace(/\.wav$/i, '');
+    base = base.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.+/, '').replace(/[. ]+$/g, '').trim();
+    if (!base) {
+      const stamp = now().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+      base = `录音-${stamp}`;
+    }
+    if (base.length > 80) base = base.slice(0, 80).trim();
+    return `${base}.wav`;
+  }
+
+  async function uniqueName(name) {
+    const ext = '.wav';
+    const stem = name.slice(0, -ext.length);
+    let candidate = name;
+    let index = 2;
+    while (true) {
+      try {
+        await stat(path.join(resolvedDir, candidate));
+        candidate = `${stem} (${index})${ext}`;
+        index += 1;
+      } catch (error) {
+        if (error.code === 'ENOENT') return candidate;
+        throw error;
+      }
+    }
+  }
+
+  async function listFiles() {
+    await ensureDir();
+    const entries = await readdir(resolvedDir, { withFileTypes: true });
+    const files = [];
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.wav')) continue;
+      try {
+        const info = await stat(path.join(resolvedDir, entry.name));
+        files.push({ name: entry.name, size: info.size, mtimeMs: info.mtimeMs });
+      } catch {
+        /* a file removed between readdir and stat is simply skipped */
+      }
+    }
+    files.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    return files.slice(0, LIST_LIMIT);
+  }
+
+  async function saveBytes(nameInput, bytes) {
+    if (!(bytes instanceof Uint8Array) || bytes.length < 44) {
+      const error = new Error('录音数据为空或不完整');
+      error.status = 400;
+      throw error;
+    }
+    if (bytes.length > MAX_SAVE_BYTES) {
+      const error = new Error('文件超过保存上限');
+      error.status = 413;
+      throw error;
+    }
+    const ascii = (start, length) => Buffer.from(bytes.subarray(start, start + length)).toString('ascii');
+    if (ascii(0, 4) !== 'RIFF' || ascii(8, 4) !== 'WAVE') {
+      const error = new Error('只能保存 WAV 音频');
+      error.status = 400;
+      throw error;
+    }
+    await ensureDir();
+    const name = await uniqueName(safeName(nameInput));
+    const target = path.join(resolvedDir, name);
+    const temp = path.join(resolvedDir, `.${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.tmp`);
+    try {
+      await writeFile(temp, bytes);
+      await rename(temp, target);
+    } catch (error) {
+      await unlink(temp).catch(() => {});
+      throw error;
+    }
+    return { name, path: target, bytes: bytes.length };
+  }
+
+  async function readNamed(nameInput) {
+    const name = safeName(nameInput);
+    if (name !== String(nameInput ?? '') && `${name}` !== String(nameInput ?? '')) {
+      // The normalized name is authoritative; refuse only obvious traversal.
+      if (/[\\/]/.test(String(nameInput ?? ''))) {
+        const error = new Error('非法文件名');
+        error.status = 400;
+        throw error;
+      }
+    }
+    try {
+      return { name, bytes: await readFile(path.join(resolvedDir, name)) };
+    } catch (error) {
+      if (error.code === 'ENOENT') {
+        const missing = new Error('录音不存在');
+        missing.status = 404;
+        throw missing;
+      }
+      throw error;
+    }
+  }
+
+  async function saveDraft(nameInput, bytes, durationSec = 0) {
+    if (!(bytes instanceof Uint8Array) || bytes.length < 44) {
+      const error = new Error('草稿数据为空或不完整');
+      error.status = 400;
+      throw error;
+    }
+    if (bytes.length > MAX_SAVE_BYTES) {
+      const error = new Error('草稿超过保存上限');
+      error.status = 413;
+      throw error;
+    }
+    const ascii = (start, length) => Buffer.from(bytes.subarray(start, start + length)).toString('ascii');
+    if (ascii(0, 4) !== 'RIFF' || ascii(8, 4) !== 'WAVE') {
+      const error = new Error('草稿必须是 WAV 音频');
+      error.status = 400;
+      throw error;
+    }
+    await mkdir(draftDir, { recursive: true });
+    const fileName = safeName(nameInput);
+    const meta = {
+      name: fileName.replace(/\.wav$/i, ''),
+      fileName,
+      bytes: bytes.length,
+      durationSec: Math.max(0, Number(durationSec) || 0),
+      savedAt: now().toISOString(),
+    };
+    const stamp = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const tempAudio = path.join(draftDir, `.audio-${stamp}.tmp`);
+    const tempMeta = path.join(draftDir, `.meta-${stamp}.tmp`);
+    try {
+      await writeFile(tempAudio, bytes);
+      await rename(tempAudio, draftAudioPath);
+      await writeFile(tempMeta, JSON.stringify(meta), 'utf8');
+      await rename(tempMeta, draftMetaPath);
+    } catch (error) {
+      await unlink(tempAudio).catch(() => {});
+      await unlink(tempMeta).catch(() => {});
+      throw error;
+    }
+    return meta;
+  }
+
+  async function readDraftMeta() {
+    try {
+      const text = await readFile(draftMetaPath, 'utf8');
+      const meta = JSON.parse(text);
+      await stat(draftAudioPath);
+      return meta;
+    } catch (error) {
+      if (error.code === 'ENOENT' || error.name === 'SyntaxError') return null;
+      throw error;
+    }
+  }
+
+  async function readDraftBytes() {
+    try {
+      return await readFile(draftAudioPath);
+    } catch (error) {
+      if (error.code === 'ENOENT') {
+        const missing = new Error('没有可恢复的草稿');
+        missing.status = 404;
+        throw missing;
+      }
+      throw error;
+    }
+  }
+
+  async function clearDraft() {
+    await unlink(draftMetaPath).catch((error) => { if (error.code !== 'ENOENT') throw error; });
+    await unlink(draftAudioPath).catch((error) => { if (error.code !== 'ENOENT') throw error; });
+  }
+
+  async function readBody(req, maxBytes = MAX_SAVE_BYTES) {
+    const chunks = [];
+    let total = 0;
+    let tooLarge = false;
+    for await (const chunk of req) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buffer.length;
+      if (total > maxBytes) {
+        tooLarge = true;
+        chunks.length = 0;
+      } else if (!tooLarge) {
+        chunks.push(buffer);
+      }
+    }
+    if (tooLarge) {
+      const error = new Error('文件超过保存上限');
+      error.status = 413;
+      throw error;
+    }
+    return Buffer.concat(chunks);
+  }
+
+  function json(res, status, payload) {
+    res.statusCode = status;
+    res.setHeader('content-type', 'application/json; charset=utf-8');
+    res.setHeader('cache-control', 'no-store');
+    res.end(JSON.stringify(payload));
+  }
+
+  async function handle(req, res) {
+    try {
+      const url = new URL(req.url || '/', 'http://127.0.0.1');
+      const route = url.pathname.replace(/^\/recording-studio/, '').replace(/\/+$/, '') || '/';
+      const method = String(req.method || 'GET').toUpperCase();
+
+      if (method === 'GET' && route === '/api/health') {
+        return json(res, 200, {
+          ok: true,
+          name: 'recording-studio',
+          version,
+          outputDir: resolvedDir,
+          maxSaveBytes: MAX_SAVE_BYTES,
+        });
+      }
+
+      if (method === 'GET' && route === '/api/recordings') {
+        return json(res, 200, { ok: true, files: await listFiles(), outputDir: resolvedDir });
+      }
+
+      if (method === 'GET' && route === '/api/file') {
+        const { name, bytes } = await readNamed(url.searchParams.get('name'));
+        res.statusCode = 200;
+        res.setHeader('content-type', 'audio/wav');
+        res.setHeader('content-length', String(bytes.length));
+        res.setHeader('cache-control', 'no-store');
+        res.end(bytes);
+        return;
+      }
+
+      if (method === 'POST' && route === '/api/save') {
+        const bytes = await readBody(req);
+        const saved = await saveBytes(url.searchParams.get('name'), bytes);
+        return json(res, 200, {
+          ok: true,
+          name: saved.name,
+          path: saved.path,
+          bytes: saved.bytes,
+          outputDir: resolvedDir,
+          url: `/recording-studio/api/file?name=${encodeURIComponent(saved.name)}`,
+        });
+      }
+
+      if (method === 'POST' && route === '/api/draft') {
+        const bytes = await readBody(req);
+        const meta = await saveDraft(url.searchParams.get('name'), bytes, url.searchParams.get('duration'));
+        return json(res, 200, { ok: true, draft: meta });
+      }
+
+      if (method === 'GET' && route === '/api/draft') {
+        return json(res, 200, { ok: true, draft: await readDraftMeta() });
+      }
+
+      if (method === 'GET' && route === '/api/draft/file') {
+        const bytes = await readDraftBytes();
+        res.statusCode = 200;
+        res.setHeader('content-type', 'audio/wav');
+        res.setHeader('content-length', String(bytes.length));
+        res.setHeader('cache-control', 'no-store');
+        res.end(bytes);
+        return;
+      }
+
+      if (method === 'DELETE' && route === '/api/draft') {
+        await clearDraft();
+        return json(res, 200, { ok: true });
+      }
+
+      return json(res, 404, { ok: false, error: '接口不存在' });
+    } catch (error) {
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      return json(res, error.status || 500, { ok: false, error: String(error.message || error) });
+    }
+  }
+
+  return {
+    handle, listFiles, saveBytes, readNamed, safeName, outputDir: resolvedDir,
+    saveDraft, readDraftMeta, readDraftBytes, clearDraft,
+  };
+}

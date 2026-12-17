@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "录音室",
+    "description": "DeepSeek Harness 里的 ASMR 单人录音棚：无损麦克风采集、波形剪辑、7.5 kHz 齿音均衡、压缩器、混响、延迟、ASMR 预设、LUFS 响度归一化与 24-bit WAV 导出。",
+    "detail": "docs/DETAIL.md"
+  }
+}
