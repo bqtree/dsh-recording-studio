@@ -2,6 +2,8 @@
 
 > 状态：设计稿，部分实现于 0.3.0。已落地：M0 纯函数（`shared/timeline.js`、`shared/peaks.js`）、M1 单轨视口/标尺/总览/缩放/跟随/键盘步进/选区手柄（`client/TimelineEditor.jsx`，替代 WaveSurfer），以及 M2 的第一条辅助轴（瞬时 LUFS 响度泳道 + 目标线）。仍属后续：可编辑自动化、频谱泳道、多轨工作台、M4 分块音频与 Worker 化。下文的后续阶段仍按目标形态保留。
 >
+> 多轨 / 素材库 / 分轴导入的细化设计见 [MULTI-TRACK-LIBRARY.md](MULTI-TRACK-LIBRARY.md)。
+>
 > 阅读前提：当前 0.2.0 是「单 PCM + 卡片式页面 + 整段自适应的 WaveSurfer 波形」，没有缩放、时间标尺、轨道和视口概念。本文把它升级为面向 ASMR 长录音的轻量多轴工作台。
 
 ## 1. 设计判断

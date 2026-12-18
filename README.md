@@ -62,6 +62,7 @@ npm run check        # build + test
 - [CHANGELOG.md](CHANGELOG.md)
 - [docs/ASMR-RECIPES.md](docs/ASMR-RECIPES.md)
 - [docs/EDITOR-REDESIGN.md](docs/EDITOR-REDESIGN.md) — v3 多轴/长音频工作台整体设计稿
+- [docs/MULTI-TRACK-LIBRARY.md](docs/MULTI-TRACK-LIBRARY.md) — 多音频 / 分轴导入 / 素材库与先进 UI 设计稿
 
 ## 已知边界
 

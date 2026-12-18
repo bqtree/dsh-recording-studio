@@ -46,7 +46,7 @@ test('manifest is release-ready: metadata, scripts and runtime files are all pre
   const lock = JSON.parse(await readFile(path.join(root, 'package-lock.json'), 'utf8'));
   assert.equal(lock.name, pkg.name);
   assert.equal(lock.version, pkg.version);
-  for (const file of ['README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'docs/ARCHITECTURE.md', 'docs/TESTING.md', 'docs/ASMR-RECIPES.md', '.github/workflows/ci.yml']) {
+  for (const file of ['README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'docs/ARCHITECTURE.md', 'docs/TESTING.md', 'docs/ASMR-RECIPES.md', 'docs/EDITOR-REDESIGN.md', 'docs/MULTI-TRACK-LIBRARY.md', '.github/workflows/ci.yml']) {
     assert.ok((await stat(path.join(root, file))).size > 0, `engineering file missing: ${file}`);
   }
 });
