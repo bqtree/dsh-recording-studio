@@ -412,7 +412,7 @@ registerProcessor('pcm-capture', PcmCaptureProcessor);
 
 const workletLoadedContexts = new WeakSet();
 
-export async function createPcmCapture(ctx) {
+export async function createPcmCapture(ctx, { onChunk } = {}) {
   if (!ctx || !ctx.audioWorklet || typeof AudioWorkletNode !== 'function') return null;
   if (!workletLoadedContexts.has(ctx)) {
     const blob = new Blob([PCM_WORKLET_SOURCE], { type: 'application/javascript' });
@@ -442,6 +442,9 @@ export async function createPcmCapture(ctx) {
     if (data.type === 'chunk') {
       chunks.push(data.channels);
       if (data.sampleRate) sampleRate = data.sampleRate;
+      if (typeof onChunk === 'function') {
+        try { onChunk({ channels: data.channels, sampleRate: data.sampleRate || sampleRate }); } catch { /* observer failures must not break capture */ }
+      }
     } else if (data.type === 'done') {
       const resolve = doneResolve;
       doneResolve = null;

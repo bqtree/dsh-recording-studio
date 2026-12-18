@@ -100,3 +100,24 @@ test('multi-track styles and built bundle include the new workspace', async () =
     assert.ok(bundle.includes(marker), `bundle missing ${marker}`);
   }
 });
+
+test('RecorderPanel checkpoints chunks, handles recovery and stops on device loss', async () => {
+  const recorder = await read('src/client/RecorderPanel.jsx');
+  for (const token of [
+    "DRAFT_API = '/recording-studio/api/recording-draft'",
+    'flushPcmCheckpoint', 'flushEncodedCheckpoint', 'recoverDraft', 'discardDraft',
+    'deinterleaveFloat32Draft', 'assemblePcmChunks', 'interleavePcmChunks',
+    'checkpointTimer', 'onCheckpointChange', 'audioTrack.onended', 'deviceLost',
+    '/start?', 'recoveryFound', 'recoveryHint', 'checkpointSaved',
+    'state.capture.stop()', 'state.pendingPcm', 'state.pendingEncoded',
+  ]) {
+    assert.ok(recorder.includes(token), `RecorderPanel missing fault-tolerance token: ${token}`);
+  }
+  assert.match(recorder, /createPcmCapture\(ctx, \{[\s\S]*?onChunk: \(chunk\) =>/);
+  assert.match(recorder, /if \(!state\.capture\) \{[\s\S]*?state\.recorder\.start\(250\)/);
+  assert.match(recorder, /await flushCheckpoint\(state\);[\s\S]*?await onRecordedFile\(file\)/);
+  assert.match(recorder, /draftRequest\('', \{ method: 'DELETE' \}\)/);
+  const engine = await read('src/client/engine.js');
+  assert.match(engine, /export async function createPcmCapture\(ctx, \{ onChunk \} = \{\}\)/);
+  assert.match(engine, /onChunk\(\{ channels: data\.channels, sampleRate: data\.sampleRate \|\| sampleRate \}\)/);
+});

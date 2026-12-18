@@ -508,6 +508,11 @@
 .st-record-settings { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--dsw-alias-border-l1); }
 .st-record-settings-title { margin-bottom: 3px; font-size: 12px; font-weight: 650; color: var(--dsw-alias-label-primary); }
 .st-record-settings > .rs-hint { margin: 0 0 6px; font-size: 11px; }
+.st-recovery-banner { padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 45%, var(--dsw-alias-border-l1)); border-radius: 9px; background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, var(--dsw-alias-bg-layer-2)); }
+.st-recovery-title { font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-primary); line-height: 1.5; overflow-wrap: anywhere; }
+.st-recovery-banner .rs-hint { margin: 3px 0 7px; font-size: 11px; }
+.st-recovery-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-checkpoint-status { font-size: 10.5px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
 .st-record-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .st-record-device { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11.5px; color: var(--dsw-alias-label-secondary); }
 .st-record-device .rs-select { flex: 1; min-width: 110px; padding: 3px 5px; font-size: 11.5px; }

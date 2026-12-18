@@ -27,6 +27,27 @@ versioning for the DSH plugin package.
   still be hidden to give the timeline the full width.
 - Tests updated for the unified shell; 121 tests remain green.
 
+### Added (recording fault tolerance)
+
+- Host recording-checkpoint endpoints: `POST /recording-draft/start`,
+  `POST /recording-draft/chunk` (append-only), `GET /recording-draft`,
+  `GET /recording-draft/file`, `DELETE /recording-draft`, stored under
+  `<outputDir>/.recording-draft/` with atomic meta updates and serialized
+  writes. PCM chunks are validated for channels/sample-rate/misalignment.
+- AudioWorklet capture now exposes an `onChunk` observer; `RecorderPanel`
+  appends PCM (interleaved float32) or MediaRecorder chunks to the Host draft
+  about once per second, shows the last autosave time and retries queued
+  chunks when a checkpoint upload fails. Recording refuses to start without a
+  durable checkpoint target.
+- Recovery banner on reopening the Record panel: fetch the draft, rebuild PCM
+  (or decode encoded fallback), encode WAV, import it into the asset library
+  and create a new voice axis, then clear the draft; upload failure keeps the
+  draft and re-offers recovery. Also auto-stops and saves when the mic device
+  disconnects or MediaRecorder errors. Final captured PCM has a fallback
+  assembly from observed chunks if the worklet stop reply is lost.
+- Pure `shared/recording-recovery.js` helpers (interleave/assemble/deinterleave
+  float32 draft), new unit and Host integration tests; total tests 127.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added

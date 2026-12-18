@@ -2,7 +2,7 @@
  * Host-side recording store. The browser renders and records audio; the Host
  * only persists finished WAV files to a configured directory.
  */
-import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { MAX_IMPORT_BYTES, MAX_SAVE_BYTES } from '../shared/limits.js';
 import { createAssetLibrary } from './library.js';
@@ -19,6 +19,19 @@ export function createStudioApi({
   const draftDir = path.join(resolvedDir, '.drafts');
   const draftAudioPath = path.join(draftDir, 'current.wav');
   const draftMetaPath = path.join(draftDir, 'current.json');
+  const recordingDraftDir = path.join(resolvedDir, '.recording-draft');
+  const recordingDraftDataPath = path.join(recordingDraftDir, 'current.bin');
+  const recordingDraftMetaPath = path.join(recordingDraftDir, 'meta.json');
+  let recordingDraftChain = Promise.resolve();
+  const withRecordingDraftLock = (work) => {
+    const run = recordingDraftChain.then(work, work);
+    recordingDraftChain = run.then(() => undefined, () => undefined);
+    return run;
+  };
+  const recordingStamp = () => {
+    const value = now();
+    return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+  };
 
   async function ensureDir() {
     await mkdir(resolvedDir, { recursive: true });
@@ -200,6 +213,143 @@ export function createStudioApi({
     await unlink(draftAudioPath).catch((error) => { if (error.code !== 'ENOENT') throw error; });
   }
 
+  /* ------------------------- recording draft (checkpoints) ------------------------- */
+  async function writeRecordingDraftMeta(meta) {
+    await mkdir(recordingDraftDir, { recursive: true });
+    const temp = path.join(recordingDraftDir, `.meta-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.tmp`);
+    try {
+      await writeFile(temp, JSON.stringify(meta), 'utf8');
+      await rename(temp, recordingDraftMetaPath);
+    } catch (error) {
+      await unlink(temp).catch(() => {});
+      throw error;
+    }
+  }
+
+  async function readRecordingDraftMeta() {
+    try {
+      const meta = JSON.parse(await readFile(recordingDraftMetaPath, 'utf8'));
+      await stat(recordingDraftDataPath);
+      if (!meta || typeof meta !== 'object') return null;
+      return meta;
+    } catch (error) {
+      if (error.code === 'ENOENT' || error.name === 'SyntaxError') return null;
+      throw error;
+    }
+  }
+
+  async function startRecordingDraft({ name, format, mime, sampleRate, channels }) {
+    return withRecordingDraftLock(async () => {
+      await mkdir(recordingDraftDir, { recursive: true });
+      await writeFile(recordingDraftDataPath, Buffer.alloc(0));
+      const stamp = recordingStamp();
+      const base = safeName(name || `录音-${stamp.replace(/[-:T]/g, '').slice(0, 14)}`).replace(/\.wav$/i, '');
+      const pcm = format === 'pcm-f32';
+      const meta = {
+        name: base,
+        fileName: `${base}.wav`,
+        format: pcm ? 'pcm-f32' : 'encoded',
+        mime: String(mime || (pcm ? 'audio/wav' : 'audio/webm')).slice(0, 120),
+        sampleRate: Math.max(0, Math.round(Number(sampleRate) || 0)),
+        channels: Math.max(0, Math.round(Number(channels) || 0)),
+        frames: 0,
+        bytes: 0,
+        durationSec: 0,
+        startedAt: stamp,
+        savedAt: stamp,
+      };
+      await writeRecordingDraftMeta(meta);
+      return meta;
+    });
+  }
+
+  async function appendRecordingDraft(bytes, { channels, sampleRate, durationSec, mime } = {}) {
+    return withRecordingDraftLock(async () => {
+      if (!(bytes instanceof Uint8Array) || bytes.length === 0) {
+        const error = new Error('录音检查点数据为空');
+        error.status = 400;
+        throw error;
+      }
+      if (bytes.length > 64 * 1024 * 1024) {
+        const error = new Error('单次录音检查点超过 64 MB');
+        error.status = 413;
+        throw error;
+      }
+      const meta = await readRecordingDraftMeta();
+      if (!meta) {
+        const error = new Error('没有进行中的录音草稿');
+        error.status = 409;
+        throw error;
+      }
+      if (meta.format === 'pcm-f32') {
+        const nextChannels = Math.max(0, Math.round(Number(channels) || meta.channels || 0));
+        const nextRate = Math.max(0, Math.round(Number(sampleRate) || meta.sampleRate || 0));
+        if (!(nextChannels > 0) || !(nextRate > 0)) {
+          const error = new Error('PCM 录音检查点缺少声道或采样率');
+          error.status = 400;
+          throw error;
+        }
+        if (meta.channels && meta.channels !== nextChannels) {
+          const error = new Error('录音检查点声道数不一致');
+          error.status = 400;
+          throw error;
+        }
+        if (meta.sampleRate && meta.sampleRate !== nextRate) {
+          const error = new Error('录音检查点采样率不一致');
+          error.status = 400;
+          throw error;
+        }
+        if (bytes.length % (4 * nextChannels) !== 0) {
+          const error = new Error('PCM 录音检查点长度无效');
+          error.status = 400;
+          throw error;
+        }
+        await appendFile(recordingDraftDataPath, bytes);
+        meta.channels = nextChannels;
+        meta.sampleRate = nextRate;
+        meta.frames = Number(meta.frames || 0) + Math.floor(bytes.length / (4 * nextChannels));
+        meta.durationSec = meta.frames / nextRate;
+      } else {
+        await appendFile(recordingDraftDataPath, bytes);
+        if (mime) meta.mime = String(mime).slice(0, 120);
+        const duration = Number(durationSec);
+        if (Number.isFinite(duration) && duration >= 0) meta.durationSec = duration;
+      }
+      meta.bytes = (await stat(recordingDraftDataPath)).size;
+      meta.savedAt = recordingStamp();
+      await writeRecordingDraftMeta(meta);
+      return meta;
+    });
+  }
+
+  async function readRecordingDraftBytes() {
+    return withRecordingDraftLock(async () => {
+      const meta = await readRecordingDraftMeta();
+      if (!meta) {
+        const error = new Error('没有可恢复的录音草稿');
+        error.status = 404;
+        throw error;
+      }
+      try {
+        return { meta, bytes: await readFile(recordingDraftDataPath) };
+      } catch (error) {
+        if (error.code === 'ENOENT') {
+          const missing = new Error('没有可恢复的录音草稿');
+          missing.status = 404;
+          throw missing;
+        }
+        throw error;
+      }
+    });
+  }
+
+  async function clearRecordingDraft() {
+    return withRecordingDraftLock(async () => {
+      await unlink(recordingDraftMetaPath).catch((error) => { if (error.code !== 'ENOENT') throw error; });
+      await unlink(recordingDraftDataPath).catch((error) => { if (error.code !== 'ENOENT') throw error; });
+    });
+  }
+
   async function readBody(req, maxBytes = MAX_SAVE_BYTES) {
     const chunks = [];
     let total = 0;
@@ -259,6 +409,48 @@ export function createStudioApi({
 
       if (method === 'GET' && route === '/api/recordings') {
         return json(res, 200, { ok: true, files: await listFiles(), outputDir: resolvedDir });
+      }
+
+      /* ----------------------- recording checkpoints (crash-safe) ----------------------- */
+      if (method === 'POST' && route === '/api/recording-draft/start') {
+        const meta = await startRecordingDraft({
+          name: url.searchParams.get('name'),
+          format: url.searchParams.get('format'),
+          mime: url.searchParams.get('mime'),
+          sampleRate: url.searchParams.get('sampleRate'),
+          channels: url.searchParams.get('channels'),
+        });
+        return json(res, 200, { ok: true, draft: meta });
+      }
+
+      if (method === 'POST' && route === '/api/recording-draft/chunk') {
+        const bytes = await readBody(req, 64 * 1024 * 1024);
+        const meta = await appendRecordingDraft(bytes, {
+          channels: url.searchParams.get('channels'),
+          sampleRate: url.searchParams.get('sampleRate'),
+          durationSec: url.searchParams.get('durationSec'),
+          mime: url.searchParams.get('mime'),
+        });
+        return json(res, 200, { ok: true, draft: meta });
+      }
+
+      if (method === 'GET' && route === '/api/recording-draft') {
+        return json(res, 200, { ok: true, draft: await readRecordingDraftMeta() });
+      }
+
+      if (method === 'GET' && route === '/api/recording-draft/file') {
+        const { meta, bytes } = await readRecordingDraftBytes();
+        res.statusCode = 200;
+        res.setHeader('content-type', meta.mime || 'application/octet-stream');
+        res.setHeader('content-length', String(bytes.length));
+        res.setHeader('cache-control', 'no-store');
+        res.end(bytes);
+        return;
+      }
+
+      if (method === 'DELETE' && route === '/api/recording-draft') {
+        await clearRecordingDraft();
+        return json(res, 200, { ok: true });
       }
 
       /* ------------------------------ asset library ------------------------------ */
