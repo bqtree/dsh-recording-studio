@@ -1,5 +1,7 @@
 # 录音室（dsh-recording-studio）
 
+[![npm version](https://img.shields.io/npm/v/dsh-recording-studio.svg)](https://www.npmjs.com/package/dsh-recording-studio)
+
 面向 DeepSeek Harness 的本地录音与简易多轨工作台。可以用来录制人声、导入环境声或音乐、在时间线上排列片段、使用基础调音效果，并导出 WAV 文件。
 
 项目定位为轻量的日常录音和简单编排工具，不替代专业 DAW。
@@ -62,10 +64,16 @@
 
 需要 DeepSeek Harness `0.3.0-rc.3` 或兼容的 0.3.x。开发或重新打包需要 Node.js 22.19+ 或 24+；插件运行时没有额外的 npm 依赖。
 
-获取源码或解压后的插件目录后，可选择任一方式安装：
+可选择以下任一方式安装：
 
-1. 打开 DSH 的「插件」页，点击「添加插件」，选择插件所在目录。
-2. 使用命令行：
+1. 从 npm 安装：
+
+   ```powershell
+   dsh plugin add dsh-recording-studio
+   ```
+
+2. 打开 DSH 的「插件」页，点击「添加插件」，选择插件所在目录（需先获取源码或解压插件目录）。
+3. 使用命令行：
 
    ```powershell
    dsh plugin --profile desktop add "<插件目录>"
@@ -75,9 +83,10 @@
 
 ### 分享
 
+- npm 包地址：[dsh-recording-studio](https://www.npmjs.com/package/dsh-recording-studio)。可直接通过上面的 `dsh plugin add` 命令安装。
 - 可直接压缩整个插件目录分享，其中已包含构建产物 `lib/client.js`。接收方解压后，在「插件 → 添加插件」中选择该目录。
 - 也可公开仓库，让使用者克隆后从本地目录安装。
-- 如需发布到 npm，需先将 `package.json` 中的 `@local/dsh-recording-studio` 改为有发布权限的包名，并移除 `"private": true`，同时更新 `cordis.patch.yml`、`package-lock.json` 和构建脚本中的包名。完整检查清单见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- 发布新版本与检查清单见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 文件位置
 
@@ -92,7 +101,7 @@
 
 ```yaml
 - id: recording-studio
-  name: '@local/dsh-recording-studio'
+  name: 'dsh-recording-studio'
   config:
     outputDir: 'D:/Audio/recordings'
     # libraryDir: 'D:/Audio/library'

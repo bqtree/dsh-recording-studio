@@ -4,15 +4,6 @@ All notable changes to this project are documented here. The project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic
 versioning for the DSH plugin package.
 
-## [Unreleased]
-
-### Changed
-
-- Rewrote `README.md` in a neutral documentation tone while keeping the same
-  usage, configuration, sharing and limitation information.
-- Documented the release cadence in `CONTRIBUTING.md`: changes accumulate under
-  `[Unreleased]`; the version number is bumped only when cutting a release.
-
 ## [0.7.0] - 2026-12-19
 
 ### Added — every DSH language
@@ -35,6 +26,14 @@ versioning for the DSH plugin package.
 - Split dictionaries from the monolithic `i18n.js` into one module per
   language; the aggregator exports `DICTS`, `LOCALE_IDS` and `resolveLocale`
   for UI and tests.
+- Published the package on npm as `dsh-recording-studio` and made the GitHub
+  repository public. The bundle patch and built client module id use the same
+  package name; the README carries an npm version badge and npm install steps.
+- Rewrote `README.md` in a neutral documentation tone while keeping the same
+  usage, configuration, sharing and limitation information.
+- Documented the release cadence in `CONTRIBUTING.md`: changes accumulate under
+  `[Unreleased]`; the version number is bumped only when cutting a release.
+
 ## [0.6.0] - 2026-12-19
 
 ### Changed — DSH-native look, language and sharing docs

@@ -93,23 +93,26 @@ check in the real DSH desktop app:
   besides Chinese/English), narrow-width stacking, and no
   clipped controls in the import sheet.
 
-## Sharing and publishing checklist
+## Releasing
 
-The repository currently uses the placeholder package name
-`@local/dsh-recording-studio` and `"private": true` so it can be linked into a
-local DSH profile. Before publishing to npm or sharing under your own scope:
+The package is published on npm as `dsh-recording-studio` and the repository is
+public. The client module id, the bundle patch row name, `package.json` and
+the tests must keep using the same package name.
 
-1. Rename the package in `package.json`, `cordis.patch.yml`,
-   `scripts/build-client.mjs`, `package-lock.json`, tests and docs; remove
-   `"private": true`. The built client module id and the patch row's `name`
-   must match the new package name.
-2. Run `npm ci`, `npm run check`, then `npm pack --dry-run` and confirm the
+Changes accumulate under `CHANGELOG.md`'s `[Unreleased]` heading; do not bump
+the version for every commit. To cut a release:
+
+1. Move `[Unreleased]` entries under the new version heading and update the
+   version in `package.json`, `package-lock.json`, every dictionary `footer`,
+   and the footer assertion in `tests/integration/repo.test.mjs`.
+2. Run `npm ci`, `npm run check`, then `npm pack --dry-run`. Confirm the
    tarball contains `lib/client.js`, `src/host`, `src/shared`,
-   `cordis.patch.yml`, `locale`, `icon.svg`, `README.md`, `CHANGELOG.md` and
-   `LICENSE`. `src/client` is development-only because it is bundled into
-   `lib/client.js`.
+   `cordis.patch.yml`, `locale` (all eight JSON files), `icon.svg`,
+   `README.md`, `CHANGELOG.md` and `LICENSE`. `src/client` is development-only
+   because it is bundled into `lib/client.js`.
 3. Keep `cordis.patch.yml` free of personal `outputDir`/`libraryDir` values.
    Users override those in their own DSH profile patch.
-4. Test a clean install from the shared artifact in a fresh DSH profile, or at
-   least from a copied directory outside the development checkout, before
-   announcing the package.
+4. Publish with `npm publish --access public` (requires a valid npm login),
+   push the commit, tag `vX.Y.Z`, push the tag, then create the GitHub release
+   with `gh release create vX.Y.Z --generate-notes`.
+5. Verify the npm page, the README badge, and a clean install from npm in DSH.

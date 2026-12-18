@@ -1,6 +1,6 @@
 # Architecture
 
-`@local/dsh-recording-studio` is a local-first DeepSeek Harness bundle with a
+`dsh-recording-studio` is a local-first DeepSeek Harness bundle with a
 small Host half and a browser Client half. The active v0.6 workbench is a
 single studio screen: local media library on the left, a clip-based
 multitrack timeline in the centre, and Properties/Record tabs on the right.
@@ -57,7 +57,7 @@ tests/integration/           Host API routes/drafts, asset library routes,
 ## DSH integration
 
 - `cordis.patch.yml` inserts row `recording-studio` named
-  `@local/dsh-recording-studio` without a machine-specific config. Host
+  `dsh-recording-studio` without a machine-specific config. Host
   `index.js` defaults `outputDir` to `$DSH_HOME/recording-studio`
   (`~/.dsh/recording-studio` when `DSH_HOME` is unset); a profile-level
   override can point at another folder.

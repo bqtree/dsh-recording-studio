@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const packageId = '@local/dsh-recording-studio';
+const packageId = 'dsh-recording-studio';
 
 const result = await build({
   absWorkingDir: root,
