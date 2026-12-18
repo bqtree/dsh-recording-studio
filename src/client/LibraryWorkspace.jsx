@@ -19,6 +19,7 @@ import {
   tagCounts,
 } from '../shared/library-model.js';
 import { fmtBytes, fmtDate, fmtTime } from './format.js';
+import WaveThumb from './WaveThumb.jsx';
 
 const ROLE_ORDER = ['voice', 'ambience', 'music', 'sfx', 'reference'];
 
@@ -26,31 +27,6 @@ function formatRate(sampleRate) {
   if (!sampleRate) return '—';
   const value = sampleRate / 1000;
   return `${Number.isInteger(value) ? value : value.toFixed(1)} kHz`;
-}
-
-function waveformPath(peaks) {
-  if (!Array.isArray(peaks) || !peaks.length) return 'M8 28 L232 28';
-  const n = peaks.length;
-  const max = Math.max(1e-4, ...peaks.map((v) => Number(v) || 0));
-  const top = [];
-  const bottom = [];
-  for (let i = 0; i < n; i++) {
-    const x = n === 1 ? 120 : 8 + (i / (n - 1)) * 224;
-    const amplitude = Math.pow(Math.max(0, Math.min(1, (Number(peaks[i]) || 0) / max)), 0.6);
-    top.push([x, 28 - amplitude * 24]);
-    bottom.push([x, 28 + amplitude * 24]);
-  }
-  const topPath = top.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join(' L');
-  const bottomPath = bottom.reverse().map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join(' L');
-  return `M8 28 L${topPath} L${bottomPath} Z`;
-}
-
-function WaveThumb({ peaks, className = '' }) {
-  return (
-    <svg className={`rs-lib-wave ${className}`} viewBox="0 0 240 56" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-      <path d={waveformPath(peaks)} />
-    </svg>
-  );
 }
 
 export default function LibraryWorkspace({ t, hasPcm, busy, onAddToTimeline }) {

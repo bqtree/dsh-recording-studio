@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DICTS } from '../../src/client/i18n.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const read = (relative) => readFile(path.join(root, relative), 'utf8');
+
+function literalKeys(source) {
+  const keys = new Set();
+  for (const match of source.matchAll(/(?:text|tr|t)\((?:'([^']+)'|`([^`]+)`)/g)) keys.add(match[1] || match[2]);
+  for (const match of source.matchAll(/tr\('([^']+)'/g)) keys.add(match[1]);
+  return keys;
+}
+
+test('multi-track and import-sheet translation keys exist in zh and en', async () => {
+  const files = ['src/client/MultiTrackWorkspace.jsx', 'src/client/ImportSheet.jsx', 'src/client/WorkspaceTabs.jsx', 'src/client/index.jsx'];
+  const keys = new Set();
+  for (const file of files) for (const key of literalKeys(await read(file))) keys.add(key);
+  for (const key of keys) {
+    if (!/^(multitrack|workspace)\./.test(key) || key.includes('${')) continue;
+    assert.ok(DICTS.zh[key], `missing zh key: ${key}`);
+    assert.ok(DICTS.en[key], `missing en key: ${key}`);
+  }
+  for (const required of [
+    'workspace.multitrack', 'multitrack.subtitle', 'multitrack.import.title',
+    'multitrack.import.destNew', 'multitrack.import.destExisting', 'multitrack.import.splitChannels',
+    'multitrack.import.startPlayhead', 'multitrack.addTrack', 'multitrack.exportSave',
+  ]) {
+    assert.ok(DICTS.zh[required] && DICTS.en[required], `missing required key ${required}`);
+  }
+});
+
+test('StudioPage uses a registry-style WorkspaceTabs and mounts the new multi-track workspace', async () => {
+  const index = await read('src/client/index.jsx');
+  assert.match(index, /import WorkspaceTabs from '\.\/WorkspaceTabs\.jsx'/);
+  assert.match(index, /import MultiTrackWorkspace from '\.\/MultiTrackWorkspace\.jsx'/);
+  assert.match(index, /const workspaceItems = \[[\s\S]*?id: 'editor'[\s\S]*?id: 'multitrack'[\s\S]*?id: 'library'[\s\S]*?\];/);
+  assert.match(index, /<WorkspaceTabs items=\{workspaceItems\} value=\{workspace\} onChange=\{setWorkspace\} ariaLabel=\{tr\('workspace\.tabsAria'\)\} \/>/);
+  assert.match(index, /workspace === 'multitrack' \? \([\s\S]*?<MultiTrackWorkspace[\s\S]*?params=\{params\}[\s\S]*?effectsOn=\{effectsOn\}/);
+  assert.ok(!/rs-workspace-tab/.test(index), 'tab markup belongs in the reusable WorkspaceTabs component');
+});
+
+test('WorkspaceTabs is generic and keyboard navigable', async () => {
+  const source = await read('src/client/WorkspaceTabs.jsx');
+  assert.match(source, /export default function WorkspaceTabs\(\{ items = \[\], value, onChange, ariaLabel = '', className = '' \}\)/);
+  assert.match(source, /role="tablist"/);
+  assert.match(source, /role="tab"/);
+  assert.match(source, /ArrowLeft/);
+  assert.match(source, /ArrowRight/);
+  assert.match(source, /items\.map/);
+});
+
+test('MultiTrackWorkspace is composed from small pieces and wires import, mixdown, playback and export', async () => {
+  const source = await read('src/client/MultiTrackWorkspace.jsx');
+  for (const token of [
+    'import ImportSheet from', 'import WaveThumb from', 'mixProjectToPcm', 'StudioEngine', 'renderProcessedPcm',
+    'alignExportLoudness', 'encodeWav', 'fetchAllAssets', 'decodeAudioBytes', 'onClipPointerDown',
+    'setInspectorOpen', 'setZoomFactor', 'ImportSheet', 'selectedClipId', 'playheadRef',
+    'handleImportPlan', 'exportMix', 'inspectorOpen', 'ResizeObserver',
+  ]) assert.ok(source.includes(token), `MultiTrackWorkspace missing ${token}`);
+  assert.match(source, /plan\.splitChannels && asset\.channels > 1/);
+  assert.match(source, /channelCount === 2 \? \(channelIndex === 0 \? 'L' : 'R'\)/);
+  assert.match(source, /forExport: false/);
+  assert.match(source, /forExport: true/);
+  assert.match(source, /packet|mt-track-head|mt-lane|mt-clip|mt-playhead/);
+  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(source), 'literal hex colour in MultiTrackWorkspace');
+});
+
+test('ImportSheet supports new-axis/existing-track/start/channel options and emits a plan', async () => {
+  const source = await read('src/client/ImportSheet.jsx');
+  for (const token of [
+    'uploadLibraryFile', 'patchAsset', 'inferRoleFromName', 'destNew', 'destExisting', 'startPlayhead',
+    'startZero', 'splitChannels', 'targetTrackId', 'onImport({', 'assets: doneRows.map((row) => row.asset)',
+    'targetTrackId:', 'splitChannels:', 'role="dialog"', 'aria-modal="true"',
+  ]) assert.ok(source.includes(token), `ImportSheet missing ${token}`);
+  assert.match(source, /const files = Array\.from\(event\.target\.files \|\| \[\]\);\s*event\.target\.value = '';\s*processFiles\(files\);/);
+  assert.match(source, /dest === 'existing' && targetTrack \? 'existing' : 'new'/);
+  assert.match(source, /splitChannels: dest === 'new' && splitChannels/);
+});
+
+test('multi-track styles and built bundle include the new workspace', async () => {
+  const css = await read('src/client/style.css');
+  for (const cls of ['.mt', '.mt-toolbar', '.mt-workbench', '.mt-grid', '.mt-track-head', '.mt-lane', '.mt-clip', '.mt-playhead', '.mt-inspector', '.mt-transport', '.mt-import-sheet', '.mt-import-table', '.mt-pill']) {
+    assert.ok(css.includes(cls), `missing multi-track style ${cls}`);
+  }
+  assert.match(css, /\.mt-workbench\.is-inspector-hidden \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(css));
+  const bundle = await read('lib/client.js');
+  for (const marker of ['mt-workbench', 'mt-import-sheet', 'multitrack.import.title', 'multitrack.addTrack', 'rs-workspace-tabs']) {
+    assert.ok(bundle.includes(marker), `bundle missing ${marker}`);
+  }
+});

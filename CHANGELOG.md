@@ -4,6 +4,68 @@ All notable changes to this project are documented here. The project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic
 versioning for the DSH plugin package.
 
+## [0.5.0] - 2026-12-19
+
+### Added
+
+- **Componentized workspace shell**: `WorkspaceTabs` is a generic keyboard-
+  navigable tab strip driven by a workspace registry; `StudioPage` now mounts
+  `TimelineEditor` (single-track), `MultiTrackWorkspace` and `LibraryWorkspace`
+  as independent components instead of hard-coding two page branches.
+- **Multi-track workspace MVP**: `MultiTrackWorkspace.jsx` composed of track
+  headers, shared rulers/lanes/clips, collapsible inspector and transport.
+  Tracks support inline rename, role colour, M/S, gain, remove; clips support
+  horizontal drag with 0.05 s snapping, select, inspector edits (start,
+  duration, source in, gain, target track), split at playhead and delete.
+  Inspector also edits track role/pan/include-in-export; layout stacks on
+  narrow screens and the inspector can be collapsed.
+- **Per-axis ImportSheet**: reusable `ImportSheet.jsx` with multi-file picker
+  and drag/drop, upload + analysis via the asset library, role inference,
+  destination (new axis per file / existing track), start (playhead / project
+  0), stereo/multichannel split into mono axes named L/R (or 1/2…), per-file
+  status, remove, Escape/overlay close and confirm plan callback.
+- **Pure multi-track model** (`src/shared/project-model.js`): schema v2
+  Project/Track/Clip factories, immutable add/remove/update/move track,
+  clip add/update/remove/split, project duration, effective audible tracks
+  (mute wins over solo; reference `exportEnabled=false` excluded on export)
+  and single-track migration helper.
+- **Pure mixdown** (`src/shared/mixdown.js`): shared sample-rate stereo mix
+  with track/clip gain, mute/solo, reference export exclusion, pan (constant
+  power mono / stereo balance), per-channel clip selection, fades, offsets,
+  range extraction and explicit missing-asset / sample-rate errors.
+- **Multi-track preview/export**: bounce via `mixProjectToPcm` + existing
+  `StudioEngine` live playback with play/pause/stop and playhead display;
+  export/download uses the master effect chain, `alignExportLoudness` and
+  24-bit WAV.
+- **Reusable `WaveThumb`** extracted from the library workspace and shared by
+  library cards and multi-track clips; new `mt-*` responsive styles using
+  theme tokens only; 96+ new translation keys in zh/en.
+- **Tests**: new unit suites `project-model.test.mjs`, `mixdown.test.mjs`;
+  new integration suite `multitrack-ui.test.mjs` (translation parity, generic
+  WorkspaceTabs, component wiring, ImportSheet options, styles/bundle);
+  total 121 tests. Multi-track page additionally verified in headless Edge
+  against the real Host API (2-file import with stereo split → 3 axes,
+  mute, select/seek/split/delete, inspector collapse, play/pause, download
+  WAV header check).
+
+### Changed
+
+- Package/release version 0.5.0; footer and docs updated.
+- `WorkspaceTabs` is now the only workspace tab markup (the previous inline
+  two-tab markup in `index.jsx` was removed).
+- README/ARCHITECTURE/TESTING/changelog describe the MVP boundary.
+
+### Known limitations
+
+- Per-track independent effect chains are not wired yet; preview and export
+  share the master ASMR chain.
+- Recording overdub, Project v2 draft auto-save/restore, vertical clip drag,
+  OS-file drop directly onto the multi-track timeline, media drawer, batch
+  library operations and asset usage-count wiring remain next stages.
+- Multi-track timeline uses a DOM/CSS composition with native horizontal
+  scroll (not the Canvas engine), so very large clip counts/long zooms need
+  the planned virtualization pass.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added

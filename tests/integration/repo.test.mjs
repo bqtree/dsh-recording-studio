@@ -156,8 +156,8 @@ test('zh and en dictionaries have identical keys, placeholders and preset labels
     assert.ok(DICTS.zh[`preset.${id}`], `missing zh preset label ${id}`);
     assert.ok(DICTS.en[`preset.${id}`], `missing en preset label ${id}`);
   }
-  assert.match(DICTS.zh['footer'], /v0\.4\.0/);
-  assert.match(DICTS.en['footer'], /v0\.4\.0/);
+  assert.match(DICTS.zh['footer'], /v0\.5\.0/);
+  assert.match(DICTS.en['footer'], /v0\.5\.0/);
 });
 
 test('client stylesheet uses DSH theme tokens and no literal hex colors', async () => {

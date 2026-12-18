@@ -3,6 +3,8 @@ import CSS from './style.css';
 import { DICTS } from './i18n.js';
 import TimelineEditor from './TimelineEditor.jsx';
 import LibraryWorkspace from './LibraryWorkspace.jsx';
+import MultiTrackWorkspace from './MultiTrackWorkspace.jsx';
+import WorkspaceTabs from './WorkspaceTabs.jsx';
 import { decodeAudioBytes } from './library-client.js';
 import {
   applyFadePcm,
@@ -956,6 +958,11 @@ export function StudioPage() {
   const selectionText = selection
     ? `${fmtTime(selection.start)} – ${fmtTime(selection.end)} (${(selection.end - selection.start).toFixed(2)} s)`
     : tr('noSelection');
+  const workspaceItems = [
+    { id: 'editor', label: tr('workspace.editor') },
+    { id: 'multitrack', label: tr('workspace.multitrack') },
+    { id: 'library', label: tr('workspace.library') },
+  ];
 
   return (
     <div className="rs-page" ref={containerRef}>
@@ -965,25 +972,10 @@ export function StudioPage() {
           <div>
             <div className="rs-kicker">{tr('kicker')}</div>
             <h1 className="rs-title">{tr('title')}</h1>
-            <p className="rs-sub">{workspace === 'library' ? tr('library.subtitle') : tr('subtitle')}</p>
+            <p className="rs-sub">{workspace === 'library' ? tr('library.subtitle') : workspace === 'multitrack' ? tr('multitrack.subtitle') : tr('subtitle')}</p>
           </div>
           <div className="rs-header-side">
-            <div className="rs-workspace-tabs" role="tablist" aria-label={tr('workspace.tabsAria')}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={workspace === 'editor'}
-                className={`rs-workspace-tab${workspace === 'editor' ? ' is-active' : ''}`}
-                onClick={() => setWorkspace('editor')}
-              >{tr('workspace.editor')}</button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={workspace === 'library'}
-                className={`rs-workspace-tab${workspace === 'library' ? ' is-active' : ''}`}
-                onClick={() => setWorkspace('library')}
-              >{tr('workspace.library')}</button>
-            </div>
+            <WorkspaceTabs items={workspaceItems} value={workspace} onChange={setWorkspace} ariaLabel={tr('workspace.tabsAria')} />
             {workspace === 'editor' ? (
               <span className="rs-status"><span className={`rs-status-dot ${statusDot}`} />{statusText}</span>
             ) : null}
@@ -1026,6 +1018,13 @@ export function StudioPage() {
             hasPcm={Boolean(pcm)}
             busy={Boolean(busy)}
             onAddToTimeline={addLibraryAssetToTimeline}
+          />
+        ) : workspace === 'multitrack' ? (
+          <MultiTrackWorkspace
+            t={tr}
+            params={params}
+            effectsOn={effectsOn}
+            lufsTarget={Number(lufsTarget) || DEFAULT_LUFS_TARGET}
           />
         ) : (
         <div className="rs-grid">

@@ -39,7 +39,9 @@ test('StudioPage mounts LibraryWorkspace behind workspace tabs and wires add-to-
   const index = await read('src/client/index.jsx');
   assert.match(index, /import LibraryWorkspace from '\.\/LibraryWorkspace\.jsx'/);
   assert.match(index, /const \[workspace, setWorkspace\] = useState\('editor'\)/);
-  assert.match(index, /role="tablist"[\s\S]*?tr\('workspace\.library'\)/);
+  assert.match(index, /import WorkspaceTabs from '\.\/WorkspaceTabs\.jsx'/);
+  assert.match(index, /<WorkspaceTabs items=\{workspaceItems\} value=\{workspace\} onChange=\{setWorkspace\}/);
+  assert.match(index, /\{ id: 'editor', label: tr\('workspace\.editor'\) \}[\s\S]*?\{ id: 'library', label: tr\('workspace\.library'\) \}/);
   assert.match(index, /workspace === 'library' \? \([\s\S]*?<LibraryWorkspace[\s\S]*?t=\{tr\}[\s\S]*?hasPcm=\{Boolean\(pcm\)\}[\s\S]*?busy=\{Boolean\(busy\)\}[\s\S]*?onAddToTimeline=\{addLibraryAssetToTimeline\}/);
   assert.match(index, /const addLibraryAssetToTimeline = useCallback\(async \(asset, mode = 'replace'\)/);
   assert.match(index, /concatPcm\(previous, decoded\)/);
@@ -100,7 +102,7 @@ test('library and workspace styles define the new surfaces with theme tokens onl
 
 test('built client bundle includes the asset library workspace and current translation version', async () => {
   const bundle = await read('lib/client.js');
-  for (const marker of ['rs-lib-card', 'rs-lib-dropmask', 'library.appendCurrent', 'library.singleTrackHint', 'workspace.library', 'v0.4.0']) {
+  for (const marker of ['rs-lib-card', 'rs-lib-dropmask', 'library.appendCurrent', 'library.singleTrackHint', 'workspace.library', 'v0.5.0']) {
     assert.ok(bundle.includes(marker), `bundle missing ${marker}`);
   }
 });
