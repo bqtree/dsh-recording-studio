@@ -62,7 +62,10 @@ pages through DSH client HMR.
 
 1. `npm run check` passes locally.
 2. New behaviour has tests; bug fixes include a regression test.
-3. `CHANGELOG.md` has an entry under the next version for user-visible changes.
+3. `CHANGELOG.md` has an entry under `[Unreleased]` for user-visible changes.
+   Do not bump the package version for every change; bump it only when
+   cutting a release, and then update `package.json`, `package-lock.json`,
+   every locale `footer`, and the footer assertions in tests together.
 4. Update `README.md` / `CHANGELOG.md` / `docs/ASMR-RECIPES.md` if user-facing
    behaviour, limits or presets changed.
 5. Do not commit `node_modules/`, logs, personal recordings or API keys.

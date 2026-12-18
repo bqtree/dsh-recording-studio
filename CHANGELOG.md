@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic
 versioning for the DSH plugin package.
 
+## [Unreleased]
+
+### Changed
+
+- Rewrote `README.md` in a neutral documentation tone while keeping the same
+  usage, configuration, sharing and limitation information.
+- Documented the release cadence in `CONTRIBUTING.md`: changes accumulate under
+  `[Unreleased]`; the version number is bumped only when cutting a release.
+
 ## [0.7.0] - 2026-12-19
 
 ### Added — every DSH language
