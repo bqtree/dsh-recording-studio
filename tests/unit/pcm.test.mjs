@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   applyFadePcm,
   applyGainDbPcm,
+  concatPcm,
   createPcm,
   deleteRangePcm,
   normalizePcm,
@@ -15,7 +16,7 @@ import {
   slicePcm,
   timeToSample,
 } from '../../src/shared/pcm.js';
-import { decodeWav16, encodeWav16, encodeWav24 } from '../../src/shared/wav.js';
+import { decodeWav16, encodeWav16, encodeWav24, readWavInfo } from '../../src/shared/wav.js';
 import { DEFAULT_PARAMS, PARAM_BOUNDS, PRESETS, PRESET_ORDER, paramsForPreset } from '../../src/shared/effects.js';
 
 function tone(sampleRate = 8000, seconds = 1, amplitude = 0.5) {
@@ -169,4 +170,43 @@ test('pcmToAudioBuffer / pcmFromAudioBuffer round-trip through an AudioBuffer-li
   const restored = pcmFromAudioBuffer(buffer);
   assert.deepEqual(Array.from(restored.channels[0]), Array.from(pcm.channels[0]));
   assert.deepEqual(Array.from(restored.channels[1]), Array.from(pcm.channels[1]));
+});
+
+test('concatPcm appends channels, handles mono/stereo mismatch and rejects sample-rate mismatch', () => {
+  const first = createPcm(8000, [Float32Array.from([0.1, 0.2]), Float32Array.from([-0.1, -0.2])]);
+  const second = createPcm(8000, [Float32Array.from([0.3, 0.4]), Float32Array.from([-0.3, -0.4])]);
+  const joined = concatPcm(first, second);
+  assert.equal(joined.length, 4);
+  assert.deepEqual(Array.from(joined.channels[0]), [0.1, 0.2, 0.3, 0.4].map((v) => Math.fround(v)));
+  assert.deepEqual(Array.from(joined.channels[1]), [-0.1, -0.2, -0.3, -0.4].map((v) => Math.fround(v)));
+  // Inputs are not mutated and the result owns fresh buffers.
+  assert.equal(first.length, 2);
+  joined.channels[0][0] = 0.9;
+  assert.equal(first.channels[0][0], Math.fround(0.1));
+  // Mono + stereo -> stereo: mono fills both channels; stereo + mono -> stereo.
+  const mono = createPcm(8000, [Float32Array.from([0.5, 0.6])]);
+  const mixed = concatPcm(mono, second);
+  assert.equal(mixed.channels.length, 2);
+  assert.deepEqual(Array.from(mixed.channels[1]), [0.5, 0.6, -0.3, -0.4].map((v) => Math.fround(v)));
+  const mixed2 = concatPcm(first, mono);
+  assert.equal(mixed2.channels.length, 2);
+  assert.deepEqual(Array.from(mixed2.channels[1]), [-0.1, -0.2, 0.5, 0.6].map((v) => Math.fround(v)));
+  assert.throws(() => concatPcm(first, createPcm(44100, [new Float32Array(2)])), /Sample rates/);
+  assert.throws(() => concatPcm(first, null), /required/);
+});
+
+test('readWavInfo exposes format metadata for PCM16 and PCM24 without decoding', () => {
+  const pcm = tone(8000, 0.5, 0.25);
+  for (const [encoded, bits, bytesPerSample] of [[encodeWav16(pcm), 16, 2], [encodeWav24(pcm), 24, 3]]) {
+    const info = readWavInfo(encoded);
+    assert.equal(info.sampleRate, 8000);
+    assert.equal(info.channels, 2);
+    assert.equal(info.bitsPerSample, bits);
+    assert.equal(info.audioFormat, 1);
+    assert.equal(info.frames, pcm.length);
+    assert.equal(info.blockAlign, 2 * bytesPerSample);
+    assert.ok(Math.abs(info.durationSec - 0.5) < 1e-9);
+  }
+  assert.throws(() => readWavInfo(new Uint8Array(10)), /WAV/);
+  assert.throws(() => readWavInfo(new Uint8Array(64)), /WAV/);
 });

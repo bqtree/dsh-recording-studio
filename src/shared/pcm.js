@@ -20,6 +20,28 @@ export function clonePcm(pcm) {
   return createPcm(pcm.sampleRate, pcm.channels.map((channel) => channel.slice()));
 }
 
+/**
+ * Append one PCM after another. Both must share a sample rate; if channel
+ * counts differ, the missing side is filled from its first channel (mono is
+ * duplicated to stereo, stereo is reduced to its first channel for a mono
+ * target). Returns a fresh PCM object; inputs are never mutated.
+ */
+export function concatPcm(first, second) {
+  if (!first || !second) throw new Error('Both PCM inputs are required');
+  if (first.sampleRate !== second.sampleRate) throw new Error('Sample rates must match to concatenate');
+  const channelCount = Math.max(first.channels.length, second.channels.length);
+  const channels = [];
+  for (let c = 0; c < channelCount; c++) {
+    const a = first.channels[c] || first.channels[0];
+    const b = second.channels[c] || second.channels[0];
+    const joined = new Float32Array(first.length + second.length);
+    joined.set(a, 0);
+    joined.set(b, first.length);
+    channels.push(joined);
+  }
+  return createPcm(first.sampleRate, channels);
+}
+
 export function pcmDuration(pcm) {
   return pcm.length / pcm.sampleRate;
 }

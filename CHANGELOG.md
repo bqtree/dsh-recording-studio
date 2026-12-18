@@ -4,6 +4,74 @@ All notable changes to this project are documented here. The project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic
 versioning for the DSH plugin package.
 
+## [0.4.0] - 2026-12-18
+
+### Added
+
+- **Local asset library (Stage A of the multi-track roadmap)**: a new
+  `剪辑｜素材库` workspace switch with a complete library surface:
+  sidebar scopes (all / favorites / last 7 days / trash), role and tag
+  filters, search, sorting, card and list views, waveform-first cards,
+  inspector with audition, technical metrics and editable metadata.
+- **Library Host store** (`src/host/library.js`): immutable originals under
+  `outputDir/library/blobs/<sha256>.<ext>`, atomically rewritten `index.json`,
+  sha256 dedupe with duplicate reuse, unique display names, soft delete →
+  trash → restore → permanent delete, empty-trash skipping referenced assets,
+  tag counts, stats, and an optional `usageProvider` reference guard.
+- **Library HTTP API**: `GET /library`, `POST /library/import`,
+  `GET /library/trash`, `DELETE /library/trash`, `GET /library/tags`,
+  `GET /library/stats`, `GET/PATCH/DELETE /library/assets/:id`,
+  `POST /library/assets/:id/restore`, and `GET /library/assets/:id/audio`
+  with ETag + byte-range responses (200/206/416).
+- **Library client**: `src/client/library-client.js` uploads raw bytes,
+  decodes in the browser, computes duration / sample rate / channels /
+  bit depth (WAV header) / peak dBFS / BS.1770 LUFS / 256-bucket thumbnail
+  peaks and PATCHes the analysis back; cursor-walked listing; audition via
+  the shared AudioContext; error objects preserve HTTP status, code and usage.
+- **Library workspace UI** (`src/client/LibraryWorkspace.jsx`): drag-and-drop
+  or picker batch import with per-file stages and partial-failure reporting,
+  duplicate notice, automatic role inference with manual override, inline
+  name/role/tags/notes editing, favorite toggles, inline audition with
+  progress, inline confirmation for permanent deletion, loading/empty/error
+  states, and accessibility attributes (tabs, aria-pressed, live regions,
+  focus-visible).
+- **Add to timeline (single-track bridge)**: load/replace current audio or
+  append the selected asset to the end; both go through the existing undo
+  stack and draft auto-save; project name follows the loaded asset.
+- **Shared pure helpers**: `concatPcm` (`pcm.js`), `readWavInfo` (`wav.js`),
+  `summarizePeaks` (`peaks.js`), and `src/shared/library-model.js`
+  (extension inference, filename/display-name sanitizers, tag sanitization,
+  patch validation, filtering/sorting/pagination, stats, tag counts, role
+  keyword inference).
+- **Tests**: 26 new tests (105 total) covering library metadata/patch
+  validation, filtering/pagination/stats, PCM concatenation, WAV header
+  parsing, thumbnail peak summaries, Host store dedupe/trash/usage guards/
+  corruption/range routes, and library UI wiring/dictionary parity/bundle.
+  The full StudioPage was additionally exercised in headless Edge against
+  the real Host API (batch import, dedupe, analysis, edit, audition, filter,
+  list/grid, trash/restore/permanent delete, load/replace/append + undo,
+  draft autosave).
+
+### Changed
+
+- `StudioPage` now exposes a tabbed workspace; `LibraryWorkspace` mounts in
+  the library tab and `index.jsx` owns the load/append/replace transaction.
+- `createStudioApi` accepts `libraryDir` (default `<outputDir>/library`) and
+  an optional `usageProvider`, and reports `libraryDir` from `/health`.
+- `src/client/index.jsx` and the new library UI remain on DSH theme tokens;
+  the bundle is regenerated and the package version is 0.4.0.
+
+### Known limitations
+
+- Multi-track project model, per-axis import sheet, MixEngine, media drawer,
+  batch multi-select and drag-to-timeline remain the next stage (0.5.0).
+- The current single-track project does not yet write a v2 project draft, so
+  the Host usage guard is implemented and tested but asset cards show
+  usage 0 until the multi-track project store is wired.
+- Library thumbnails use the imported summary peaks; audition decodes the
+  whole asset in the browser (acceptable for minutes-long takes; long-audio
+  chunking/worker analysis remains on the roadmap).
+
 ## [0.3.0] - 2026-12-18
 
 ### Added

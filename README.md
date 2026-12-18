@@ -1,6 +1,6 @@
 # dsh-recording-studio（录音室）
 
-给 DeepSeek Harness 用的本地轻量录音室插件（v0.3.0 多轴时间线版）：录音 / 导入 → 可缩放的多轴时间线剪辑 → 效果与调音 → 导出 WAV 到本机工作区。
+给 DeepSeek Harness 用的本地轻量录音室插件（v0.4.0 多轴时间线 + 本地素材库版）：录音 / 导入 → 可缩放的多轴时间线剪辑 / 本地素材库 → 效果与调音 → 导出 WAV 到本机工作区。
 
 仓库地址：[github.com/bqtree/dsh-recording-studio](https://github.com/bqtree/dsh-recording-studio)（私有仓库）
 
@@ -9,6 +9,7 @@
 - **录制**：选择麦克风，开始/停止录音，电平表 + 计时；单段最长 30 分钟。ASMR 模式下关闭浏览器回声消除/降噪/自动增益，请求双声道 48 kHz，优先走 AudioWorklet 无损 float32 PCM 采集（MediaRecorder 只作回退）。
 - **导入**：本地音频文件，支持浏览器可解码的格式，上限 512 MB。
 - **可缩放多轴时间线**：自绘 Canvas 波形时间线，内置自适应 1/2/5×10ⁿ 时间标尺、dBFS 振幅轴、可选瞬时响度 LUFS 轴（400 ms 窗 / 100 ms 步进，K 加权）、目标响度线、全段缩略总览、横向滚动条和像素级峰值金字塔。支持缩放按钮/滑块、`Ctrl/⌘+滚轮` 以鼠标为锚缩放、`Shift+滚轮` 横向平移、中键拖动平移、总览点击跳转/拖视口/拖边缩放、缩放当前选区、适应全段；播放时自动翻页跟随，手动浏览后点「回到播放头」恢复跟随。
+- **本地素材库**：顶栏 `剪辑｜素材库` 切换。素材库页面有左侧导航（全部 / 收藏 / 最近 7 天 / 回收站 + 角色 / 标签筛选）、卡片/列表两种视图、搜索、排序；卡片用导入时生成的摘要峰值直接画波形缩略图；右侧 Inspector 可试听、查看时长/采样率/声道/位深/大小/峰值/LUFS，编辑名称/角色/标签/备注/收藏；支持移入回收站、恢复、彻底删除（内联确认）。素材以 sha256 去重存入 `outputDir/library/blobs/`，索引原子写；可把素材「加载到编辑器 / 替换当前音频 / 追加到末尾」，追加与替换都进撤销栈（单轨阶段）。拖音频文件到素材库页面即可批量导入；不支持的格式逐行报错，已入库文件直接复用。角色会按文件名关键词自动推断（人声/环境/音乐/音效/参考），可手动修改。
 - **波形剪辑**：拖选、拖选区两端手柄微调、单击定位播放头、裁剪为选区、删除选区、静音选区、淡入/淡出（毫秒）、峰值归一化、LUFS 响度归一化（-18 / -16 / -14 LUFS）、撤销/重做；换文件/重新录音会清空上一份音频的撤销历史。
 - **键盘操作**：聚焦波形后，方向键按可见窗口约 1% 自适应步进（1 ms–1 s），`Alt` + 方向键固定 1 ms 微调（保留选区），`Shift` + 方向键从锚点扩展选区，`Home`/`End` 到首尾，`+`/`-` 缩放，`0` 适应全段。
 - **效果与调音**：低切、三段均衡（低 220 Hz / 中 1 kHz / 高 6.5 kHz）、齿音均衡（7.5 kHz）、压缩器（阈值 / 压缩比）、混响（衰减 / 混响量）、延迟（时间 / 反馈 / 延迟量）、输出增益、限幅；预设：原声 / ASMR 近耳（默认）/ 耳语贴耳 / 极简干声 / 触发细节 / 暖声 / 人声清晰 / 播客净化；先点调音卡右上角的播放，再拖动滑块实时试听。
@@ -39,9 +40,9 @@ dsh plugin --profile desktop add "F:\asmr\dsh-recording-studio"
 
 ## 技术实现
 
-- Host：`index.js` 注册 `/recording-studio` 的 webServer 前缀路由（health / recordings / file / save / draft），把 WAV 与草稿原子写入 `outputDir`。
-- Client：React（宿主模块表提供）+ 自绘 Canvas 时间线（`TimelineEditor.jsx`：标尺、波形泳道、响度泳道、总览、选区/手柄/播放头叠层）+ 原生 Web Audio 效果链（实时试听与 `OfflineAudioContext` 离线导出）。WaveSurfer 已移除。
-- 共享：`src/shared/` 的 PCM 剪辑、WAV 编码、效果参数、视口/刻度/时间线几何（`timeline.js`）、多分辨率峰值查询（`peaks.js`）与瞬时响度包络（`loudness.js`），纯函数可在 Node 里跑单测。
+- Host：`index.js` 注册 `/recording-studio` 的 webServer 前缀路由（health / recordings / file / save / draft / library / trash / tags / stats / project draft 后续），把 WAV 与草稿原子写入 `outputDir`；`src/host/library.js` 管理素材库索引、`blobs/<sha256>.<ext>`、去重、回收站、引用保护与 Range 音频读取。
+- Client：React（宿主模块表提供）+ 自绘 Canvas 时间线（`TimelineEditor.jsx`：标尺、波形泳道、响度泳道、总览、选区/手柄/播放头叠层）+ 素材库工作区（`LibraryWorkspace.jsx`）与 `library-client.js`（上传、解码分析、PATCH、试听、回收站 API）+ 原生 Web Audio 效果链（实时试听与 `OfflineAudioContext` 离线导出）。WaveSurfer 已移除。
+- 共享：`src/shared/` 的 PCM 剪辑/拼接（`concatPcm`）、WAV 编码与头部解析（`readWavInfo`）、效果参数、视口/刻度/时间线几何（`timeline.js`）、多分辨率峰值查询与缩略摘要（`peaks.js` / `summarizePeaks`）、瞬时响度包络（`loudness.js`）、素材元数据/补丁/筛选/统计（`library-model.js`），纯函数可在 Node 里跑单测。
 - 客户端包由 `esbuild` 打包进 `lib/client.js`（单一 lazy factory，`react` 保持 external）。
 
 ## 开发
@@ -49,7 +50,7 @@ dsh plugin --profile desktop add "F:\asmr\dsh-recording-studio"
 ```powershell
 npm ci
 npm run build        # 生成 lib/client.js
-npm test             # 79 项单测 + 集成测试
+npm test             # 105 项单测 + 集成测试
 npm run test:coverage
 npm run check        # build + test
 ```
@@ -66,7 +67,8 @@ npm run check        # build + test
 
 ## 已知边界
 
-- 当前仍是单轨编辑器：本轮实现的是「缩放视口 + 共享时间轴 + 振幅/响度双 Y 轴 + 总览」；多轨混音/多轨叠加、可编辑音量自动化泳道、频谱泳道与轨道头属于设计稿的后续阶段。
+- 当前仍是**单轨编辑器**：v0.3.0 的缩放视口 + 共享时间轴 + 振幅/响度双 Y 轴 + 总览继续保留；v0.4.0 素材库的「添加到时间线」目前是加载/替换/追加到这一条音轨。多轨混音/多轨叠加、分轴导入 Sheet、可编辑音量自动化泳道、频谱泳道与轨道头属于后续阶段（见 `docs/MULTI-TRACK-LIBRARY.md` B 阶段）。
+- 素材库本期是 **A 阶段**：批量导入、元数据编辑、筛选/搜索/排序、试听、收藏、回收站恢复/彻底删除、单轨加载/替换/追加已实现；媒体抽屉拖放、多选批量操作、从素材库拖到多轴时间线、项目引用计数（当前卡片使用数固定为 0，Host 已支持 `usageProvider`）与录音自动入库留待多轨工程阶段。
 - 录制来源为麦克风输入；系统声音采集未包含。
 - 效果是 Web Audio 原生节点（非 VST/AU），未包含变调/变速。
 - 只导出 WAV（24-bit / 16-bit PCM）；MP3/M4A 导出未包含。

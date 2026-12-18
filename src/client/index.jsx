@@ -2,8 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CSS from './style.css';
 import { DICTS } from './i18n.js';
 import TimelineEditor from './TimelineEditor.jsx';
+import LibraryWorkspace from './LibraryWorkspace.jsx';
+import { decodeAudioBytes } from './library-client.js';
 import {
   applyFadePcm,
+  concatPcm,
   deleteRangePcm,
   normalizePcm,
   pcmBytes,
@@ -171,6 +174,7 @@ export function StudioPage() {
   const [notice, setNotice] = useState(null);
   const [projectName, setProjectName] = useState(() => defaultProjectName(activeLocale()));
   const [projectEpoch, setProjectEpoch] = useState(0);
+  const [workspace, setWorkspace] = useState('editor');
 
   const [params, setParams] = useState(() => paramsForPreset('asmr'));
   const paramsRef = useRef(params);
@@ -886,6 +890,38 @@ export function StudioPage() {
     try { await fetch(`${API_BASE}/draft`, { method: 'DELETE' }); } catch { /* draft is optional */ }
   }, []);
 
+  /* --------------------------- asset library --------------------------- */
+  const addLibraryAssetToTimeline = useCallback(async (asset, mode = 'replace') => {
+    if (!asset || !asset.id) return;
+    setBusy('decode');
+    setNotice(null);
+    try {
+      const res = await fetch(`${API_BASE}/library/assets/${encodeURIComponent(asset.id)}/audio`, { cache: 'no-store' });
+      if (!res.ok) {
+        let data = null;
+        try { data = await res.json(); } catch { data = null; }
+        throw new Error((data && data.error) || `HTTP ${res.status}`);
+      }
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const decoded = await decodeAudioBytes(bytes);
+      if (!mountedRef.current) return;
+      const previous = pcmRef.current;
+      const appended = mode === 'append' && previous;
+      if (appended) {
+        applyPcm(concatPcm(previous, decoded), { recordHistory: true });
+      } else {
+        applyPcm(decoded, { recordHistory: Boolean(previous), clearHistory: false });
+        setProjectName(asset.name || defaultProjectName(activeLocale()));
+      }
+      setWorkspace('editor');
+      setNotice({ kind: 'success', text: tr(appended ? 'library.appended' : 'library.added', { name: asset.name || '' }) });
+    } catch (error) {
+      if (mountedRef.current) setNotice({ kind: 'error', text: tr('library.addFailed', { message: String((error && error.message) || error) }) });
+    } finally {
+      if (mountedRef.current) setBusy(null);
+    }
+  }, [applyPcm]);
+
   /* ------------------------------- cleanup ------------------------------ */
   useEffect(() => {
     mountedRef.current = true;
@@ -929,26 +965,46 @@ export function StudioPage() {
           <div>
             <div className="rs-kicker">{tr('kicker')}</div>
             <h1 className="rs-title">{tr('title')}</h1>
-            <p className="rs-sub">{tr('subtitle')}</p>
+            <p className="rs-sub">{workspace === 'library' ? tr('library.subtitle') : tr('subtitle')}</p>
           </div>
           <div className="rs-header-side">
-            <span className="rs-status"><span className={`rs-status-dot ${statusDot}`} />{statusText}</span>
+            <div className="rs-workspace-tabs" role="tablist" aria-label={tr('workspace.tabsAria')}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workspace === 'editor'}
+                className={`rs-workspace-tab${workspace === 'editor' ? ' is-active' : ''}`}
+                onClick={() => setWorkspace('editor')}
+              >{tr('workspace.editor')}</button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workspace === 'library'}
+                className={`rs-workspace-tab${workspace === 'library' ? ' is-active' : ''}`}
+                onClick={() => setWorkspace('library')}
+              >{tr('workspace.library')}</button>
+            </div>
+            {workspace === 'editor' ? (
+              <span className="rs-status"><span className={`rs-status-dot ${statusDot}`} />{statusText}</span>
+            ) : null}
             <div className="rs-savedir">
-              <span>{tr('saveDir')}:</span>
-              <code title={health && health.outputDir ? health.outputDir : ''}>
-                {health && health.outputDir ? health.outputDir : (healthError ? tr('serverError', { message: healthError }) : '…')}
+              <span>{workspace === 'library' ? tr('library.dirLabel') : tr('saveDir')}:</span>
+              <code title={health && health.libraryDir ? health.libraryDir : (health && health.outputDir ? health.outputDir : '')}>
+                {workspace === 'library'
+                  ? (health && health.libraryDir ? health.libraryDir : '…')
+                  : (health && health.outputDir ? health.outputDir : (healthError ? tr('serverError', { message: healthError }) : '…'))}
               </code>
             </div>
           </div>
         </header>
 
-        {notice ? (
+        {notice && workspace === 'editor' ? (
           <div className={`rs-notice rs-notice-${notice.kind || 'info'}`} role="status" onClick={() => setNotice(null)}>
             {notice.text}
           </div>
         ) : null}
 
-        {draftInfo ? (
+        {draftInfo && workspace === 'editor' ? (
           <div className="rs-draft-banner" role="status">
             <span>
               {tr('draftFound', {
@@ -964,6 +1020,14 @@ export function StudioPage() {
           </div>
         ) : null}
 
+        {workspace === 'library' ? (
+          <LibraryWorkspace
+            t={tr}
+            hasPcm={Boolean(pcm)}
+            busy={Boolean(busy)}
+            onAddToTimeline={addLibraryAssetToTimeline}
+          />
+        ) : (
         <div className="rs-grid">
           <div className="rs-col">
             {/* 01 Record & import */}
@@ -1334,6 +1398,7 @@ export function StudioPage() {
             </section>
           </aside>
         </div>
+        )}
         <p className="rs-footer-note">{tr('footer')}</p>
       </div>
       <input

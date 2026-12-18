@@ -11,7 +11,10 @@ mixing is intentionally out of scope for the solo ASMR edition.
 ```
 index.js                     Host plugin entry (webServer route registration)
 src/host/api.js              Host store: WAV save/list/read + draft routes
+src/host/library.js          Immutable asset library: blobs, index, dedupe,
+                             trash/restore, usage guard, stats/tags
 src/shared/pcm.js            PCM types, slicing, range edits, fades, gain, peaks
+                             (plus concatPcm for appending assets)
 src/shared/wav.js            PCM16 / PCM24 RIFF/WAVE encoder + PCM16 decoder
 src/shared/loudness.js       BS.1770 K-weighting, integrated LUFS, alignment,
                              streaming momentary-loudness envelope (LUFS lane)
@@ -21,11 +24,17 @@ src/shared/timeline.js       Pure viewport math, ruler ticks, keyboard gesture
                              state, timeline layout, dB/LUFS mapping, scrollbar
 src/shared/peaks.js          Multi-resolution min/max peak pyramid + viewport
                              column queries (raw scan when zoomed past buckets)
+src/shared/library-model.js  Asset metadata/patch validation, sanitizers,
+                             filtering/sorting/pagination, stats, role inference
 src/client/index.jsx         DSH Client entry, exported StudioPage, UI state
 src/client/TimelineEditor.jsx Canvas timeline editor: base layer (ruler,
                              wave + loudness lanes), overlay (selection, handles,
                              hover, playhead), overview and scrollbar; owns the
                              imperative viewport and time cursor
+src/client/LibraryWorkspace.jsx  Asset-library workspace: import, cards/list,
+                             filters, audition, inspector edits, trash, add-to-timeline
+src/client/library-client.js Browser API client: upload, decode/analyze,
+                             PATCH, preview/audition, trash/restore calls
 src/client/engine.js         Effect graph, OfflineAudioContext render,
                              StudioEngine live playback, PCM capture worklet
 src/client/format.js         Pure display/format helpers
@@ -37,7 +46,8 @@ docs/                        Detail page, ASMR recipes, architecture, testing
 scripts/build-client.mjs     esbuild client bundler + module-loader wrapper
 lib/client.js                Committed generated Client bundle
 tests/unit/                  Pure logic, worklet, presets, mocked audio engine
-tests/integration/           Host API routes/drafts, manifest, bundle, i18n
+tests/integration/           Host API routes/drafts, asset library routes,
+                             manifest, bundle, library UI wiring, i18n
 .github/workflows/ci.yml     Build + deterministic-bundle check + tests
 ```
 
@@ -50,7 +60,8 @@ tests/integration/           Host API routes/drafts, manifest, bundle, i18n
   route `/recording-studio` with `src/host/api.js`.
 - Client `apply()` registers `sidebar.panellist` (id `recording-studio`, order
   35, localized label) and the matching `main` keyed slot. Selecting the
-  sidebar entry renders `StudioPage`.
+  sidebar entry renders `StudioPage`, which toggles between the `剪辑`
+  editor and the `素材库` library workspace via topbar tabs.
 - The client module is generated as:
   `window.__ModuleLoader__.load({ id, factory(require) { ... } })`. `react` is
   resolved from the Harness browser module table. The timeline is rendered by
@@ -98,6 +109,49 @@ tests/integration/           Host API routes/drafts, manifest, bundle, i18n
   viewport while keeping zoom. Keyboard gestures are pure
   `nudgeTimeState()` in `timeline.js`.
 
+## Asset library (v0.4.0)
+
+- **Storage** (`src/host/library.js`): `libraryDir` defaults to
+  `<outputDir>/library`. Originals live at `blobs/<sha256>.<ext>` and are
+  immutable; `index.json` is rewritten atomically (temp file + rename) and all
+  mutations are serialized through one promise queue. The blob is written
+  before the index; duplicate hashes reuse the existing asset/blob. The
+  library directory is not scanned by the recent-recordings list (which only
+  reads `.wav` files directly in `outputDir`).
+- **Metadata**: `createAssetRecord` stores id/hash/originalName/name/ext/mime/
+  size/source/duration/sampleRate/channels/bitDepth/format/role/tags/
+  favorite/color/notes/analysis/createdAt/updatedAt/deletedAt. `applyAssetPatch`
+  rejects unknown fields and invalid values, sanitizes tags/notes/analysis
+  arrays and keeps `updatedAt` current. Thumbnail peaks are stored as `0..1`
+  numbers under `analysis.thumbPeaks` (max 512, library uses 256).
+- **Import pipeline** (`library-client.js` + `LibraryWorkspace.jsx`): raw file
+  bytes upload → Host dedupe → browser decodes with the shared AudioContext →
+  WAV header metadata when applicable, peak dBFS, integrated LUFS and
+  `summarizePeaks` → PATCH analysis. Files already analyzed (duplicates) skip
+  decode. Role inference from the display name fills `role` only when empty;
+  users can override it in the inspector. Imports are sequential per batch;
+  failures are collected per file and shown in the notice while successful
+  assets remain.
+- **Trash & references**: soft delete only sets `deletedAt` (blob stays);
+  restore clears it and de-duplicates the display name if needed; permanent
+  deletion requires the asset to be in trash and removes the index entry, then
+  unlinks the blob when no other asset references the same hash/ext. An
+  optional `usageProvider` callback (Map or object assetId→count) feeds
+  `usageCount`, filtering (`used=true`) and the 409 guard; multi-track project
+  wiring will supply it in 0.5.0.
+- **Audio route**: serves raw bytes with the stored MIME, ETag (`"<sha256>"`),
+  `accept-ranges: bytes`; supports closed/open/suffix byte ranges and returns
+  416 with `content-range: bytes */N` for invalid ranges. Deleted assets
+  return 410.
+- **Workspace UI**: `LibraryWorkspace` owns its asset/trash fetches, filters
+  client-side with the same pure `filterAndSortAssets` used by the Host,
+  draws waveform thumbnails as SVG from `analysis.thumbPeaks`, previews via
+  the shared AudioContext (one preview at a time, stopped on unmount), and
+  queues tag patches so rapid Enter presses cannot overwrite each other.
+  `StudioPage` adds a workspace tab bar and the `addLibraryAssetToTimeline`
+  transaction (fetch original → decode → `concatPcm` for append or replace →
+  existing `applyPcm` undo/draft path).
+
 ## Host HTTP surface
 
 All routes are same-origin JSON/raw-binary endpoints beneath
@@ -113,6 +167,15 @@ All routes are same-origin JSON/raw-binary endpoints beneath
 | GET | `/draft` | Draft metadata or `null` |
 | GET | `/draft/file` | Draft WAV bytes |
 | DELETE | `/draft` | Remove draft audio + metadata |
+| GET | `/library` | List/search assets (`q`, `role`, `tag`, `favorite`, `used`, `deleted`, `sort`, `order`, `cursor`, `limit`) |
+| POST | `/library/import?name=&mime=` | Raw bytes → validate/hash/dedupe → blob + index → `{ asset, duplicate }` |
+| GET | `/library/assets/:id` | Metadata + `usageCount` |
+| PATCH | `/library/assets/:id` | Whitelisted user/analysis patch (400 on unknown/invalid fields) |
+| GET | `/library/assets/:id/audio` | Original bytes with ETag, `Accept-Ranges: bytes`, 206/416 handling |
+| DELETE | `/library/assets/:id` | Soft delete (409 `ASSET_IN_USE` with usage when referenced); `?permanent=1` only from trash |
+| POST | `/library/assets/:id/restore` | Restore from trash (rename if the display name was reused) |
+| GET / DELETE | `/library/trash` | Deleted assets list / empty trash (referenced entries skipped) |
+| GET | `/library/tags`, `/library/stats` | Tag counts and library totals |
 
 `safeName` strips path separators/illegal characters, enforces `.wav`, and
 falls back to a timestamped name. Saves use a unique suffix ` (2)`, ` (3)`… and

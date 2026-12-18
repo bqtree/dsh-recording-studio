@@ -21,7 +21,12 @@ export function apply(ctx, config = {}) {
   const outputDir = configured
     ? path.resolve(configured)
     : path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'recording-studio');
-  const api = createStudioApi({ outputDir, version: VERSION });
+  const configuredLibrary = typeof config?.libraryDir === 'string' ? config.libraryDir.trim() : '';
+  const api = createStudioApi({
+    outputDir,
+    version: VERSION,
+    libraryDir: configuredLibrary ? path.resolve(configuredLibrary) : undefined,
+  });
 
   ctx.inject(['webServer'], (scope) => {
     ctx.effect(() => scope.webServer.register({

@@ -4,13 +4,18 @@
  */
 import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { MAX_SAVE_BYTES } from '../shared/limits.js';
+import { MAX_IMPORT_BYTES, MAX_SAVE_BYTES } from '../shared/limits.js';
+import { createAssetLibrary } from './library.js';
 
 export { MAX_SAVE_BYTES };
 const LIST_LIMIT = 100;
 
-export function createStudioApi({ outputDir, version = '0.1.0', now = () => new Date() }) {
+export function createStudioApi({
+  outputDir, version = '0.1.0', now = () => new Date(), libraryDir, usageProvider = null,
+}) {
   const resolvedDir = path.resolve(outputDir);
+  const resolvedLibraryDir = path.resolve(libraryDir || path.join(resolvedDir, 'library'));
+  const library = createAssetLibrary({ root: resolvedLibraryDir, now, usageProvider });
   const draftDir = path.join(resolvedDir, '.drafts');
   const draftAudioPath = path.join(draftDir, 'current.wav');
   const draftMetaPath = path.join(draftDir, 'current.json');
@@ -217,6 +222,17 @@ export function createStudioApi({ outputDir, version = '0.1.0', now = () => new 
     return Buffer.concat(chunks);
   }
 
+  async function readJson(req, maxBytes = 256 * 1024) {
+    const bytes = await readBody(req, maxBytes);
+    try {
+      return JSON.parse(bytes.toString('utf8') || '{}');
+    } catch {
+      const error = new Error('JSON 请求体格式无效');
+      error.status = 400;
+      throw error;
+    }
+  }
+
   function json(res, status, payload) {
     res.statusCode = status;
     res.setHeader('content-type', 'application/json; charset=utf-8');
@@ -236,12 +252,118 @@ export function createStudioApi({ outputDir, version = '0.1.0', now = () => new 
           name: 'recording-studio',
           version,
           outputDir: resolvedDir,
+          libraryDir: resolvedLibraryDir,
           maxSaveBytes: MAX_SAVE_BYTES,
         });
       }
 
       if (method === 'GET' && route === '/api/recordings') {
         return json(res, 200, { ok: true, files: await listFiles(), outputDir: resolvedDir });
+      }
+
+      /* ------------------------------ asset library ------------------------------ */
+      if (method === 'GET' && route === '/api/library') {
+        const query = Object.fromEntries(url.searchParams.entries());
+        const result = await library.list(query);
+        return json(res, 200, { ok: true, ...result });
+      }
+
+      if (method === 'GET' && route === '/api/library/trash') {
+        const query = Object.fromEntries(url.searchParams.entries());
+        const result = await library.list({ ...query, deleted: 'only', sort: query.sort || 'deleted' });
+        return json(res, 200, { ok: true, ...result });
+      }
+
+      if (method === 'DELETE' && route === '/api/library/trash') {
+        const result = await library.emptyTrash();
+        return json(res, 200, { ok: true, ...result });
+      }
+
+      if (method === 'GET' && route === '/api/library/tags') {
+        return json(res, 200, { ok: true, tags: await library.tags() });
+      }
+
+      if (method === 'GET' && route === '/api/library/stats') {
+        return json(res, 200, { ok: true, stats: await library.stats() });
+      }
+
+      if (method === 'POST' && route === '/api/library/import') {
+        const bytes = await readBody(req, MAX_IMPORT_BYTES);
+        const result = await library.importBytes(
+          url.searchParams.get('name'),
+          url.searchParams.get('mime'),
+          bytes,
+        );
+        return json(res, 200, { ok: true, ...result, libraryDir: resolvedLibraryDir });
+      }
+
+      const assetRoute = route.match(/^\/api\/library\/assets\/([^/]+)(?:\/(audio|restore))?$/);
+      if (assetRoute) {
+        let assetId;
+        try { assetId = decodeURIComponent(assetRoute[1]); } catch { assetId = assetRoute[1]; }
+        const action = assetRoute[2] || '';
+        if (method === 'GET' && action === 'audio') {
+          const { asset, bytes } = await library.readAsset(assetId);
+          const total = bytes.length;
+          const etag = `"${asset.hash}"`;
+          res.setHeader('content-type', asset.mime || 'application/octet-stream');
+          res.setHeader('accept-ranges', 'bytes');
+          res.setHeader('etag', etag);
+          res.setHeader('cache-control', 'private, max-age=0, must-revalidate');
+          const rangeHeader = req.headers && typeof req.headers.range === 'string' ? req.headers.range : '';
+          const range = rangeHeader.match(/^bytes=(\d*)-(\d*)$/);
+          if (range && (range[1] !== '' || range[2] !== '')) {
+            let start;
+            let end;
+            if (range[1] === '') {
+              const suffix = Number(range[2]);
+              if (!Number.isFinite(suffix) || suffix <= 0) {
+                res.statusCode = 416;
+                res.setHeader('content-range', `bytes */${total}`);
+                res.end();
+                return;
+              }
+              start = Math.max(0, total - suffix);
+              end = total - 1;
+            } else {
+              start = Number(range[1]);
+              end = range[2] === '' ? total - 1 : Math.min(total - 1, Number(range[2]));
+            }
+            if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= total || end < start) {
+              res.statusCode = 416;
+              res.setHeader('content-range', `bytes */${total}`);
+              res.end();
+              return;
+            }
+            const slice = bytes.subarray(start, end + 1);
+            res.statusCode = 206;
+            res.setHeader('content-range', `bytes ${start}-${end}/${total}`);
+            res.setHeader('content-length', String(slice.length));
+            res.end(slice);
+            return;
+          }
+          res.statusCode = 200;
+          res.setHeader('content-length', String(total));
+          res.end(bytes);
+          return;
+        }
+        if (method === 'GET' && action === '') {
+          return json(res, 200, { ok: true, asset: await library.getAsset(assetId) });
+        }
+        if (method === 'PATCH' && action === '') {
+          const patch = await readJson(req);
+          return json(res, 200, { ok: true, asset: await library.updateAsset(assetId, patch) });
+        }
+        if (method === 'POST' && action === 'restore') {
+          return json(res, 200, { ok: true, asset: await library.restoreAsset(assetId) });
+        }
+        if (method === 'DELETE' && action === '') {
+          if (url.searchParams.get('permanent') === '1') {
+            return json(res, 200, { ok: true, ...(await library.deleteAssetPermanently(assetId)) });
+          }
+          return json(res, 200, { ok: true, asset: await library.trashAsset(assetId) });
+        }
+        return json(res, 405, { ok: false, error: '素材接口方法不支持', code: 'METHOD_NOT_ALLOWED' });
       }
 
       if (method === 'GET' && route === '/api/file') {
@@ -298,12 +420,17 @@ export function createStudioApi({ outputDir, version = '0.1.0', now = () => new 
         res.end();
         return;
       }
-      return json(res, error.status || 500, { ok: false, error: String(error.message || error) });
+      const payload = { ok: false, error: String(error.message || error) };
+      if (error.code) payload.code = error.code;
+      if (error.usage != null) payload.usage = error.usage;
+      if (error.maxBytes != null) payload.maxBytes = error.maxBytes;
+      return json(res, error.status || 500, payload);
     }
   }
 
   return {
     handle, listFiles, saveBytes, readNamed, safeName, outputDir: resolvedDir,
+    library, libraryDir: resolvedLibraryDir,
     saveDraft, readDraftMeta, readDraftBytes, clearDraft,
   };
 }

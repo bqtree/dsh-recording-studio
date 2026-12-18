@@ -157,3 +157,30 @@ export function queryPeakColumns(pcm, pyramid, startSec, endSec, width) {
   }
   return { pos: outPos, neg: outNeg, peak: outPeak };
 }
+
+/**
+ * Compact peak summary (value 0..1 per bucket, max across channels) stored
+ * in asset metadata for library waveform thumbnails. This scans the source
+ * once and does not build a pyramid, so cards can render before any detailed
+ * analysis exists.
+ */
+export function summarizePeaks(pcm, buckets = 256) {
+  const count = Math.max(1, Math.min(512, Math.floor(Number(buckets) || 256)));
+  const out = new Array(count).fill(0);
+  if (!pcm || !Array.isArray(pcm.channels) || !pcm.channels.length || !(pcm.length > 0)) return out;
+  for (let b = 0; b < count; b++) {
+    const from = Math.floor((b * pcm.length) / count);
+    const to = Math.max(from + 1, Math.floor(((b + 1) * pcm.length) / count));
+    let peak = 0;
+    for (let c = 0; c < pcm.channels.length; c++) {
+      const channel = pcm.channels[c];
+      const end = Math.min(channel.length, to);
+      for (let i = from; i < end; i++) {
+        const value = Math.abs(channel[i]);
+        if (value > peak) peak = value;
+      }
+    }
+    out[b] = Math.round(Math.max(0, Math.min(1, peak)) * 10000) / 10000;
+  }
+  return out;
+}

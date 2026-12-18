@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPeakPyramid, queryPeakColumns } from '../../src/shared/peaks.js';
+import { buildPeakPyramid, queryPeakColumns, summarizePeaks } from '../../src/shared/peaks.js';
 
 function pcmFrom(channels, sampleRate = 1000) {
   return {
@@ -103,4 +103,30 @@ test('pyramid queries agree with brute-force min/max for a noisy signal', () => 
       assert.ok(q.peak[x] <= 1);
     }
   }
+});
+
+test('summarizePeaks produces a fixed-length normalized thumbnail summary', () => {
+  const frames = 1000;
+  const a = new Float32Array(frames);
+  const b = new Float32Array(frames);
+  for (let i = 0; i < frames; i++) {
+    a[i] = i < 500 ? 0.2 : 0.8;
+    b[i] = i < 500 ? -0.5 : 0.1;
+  }
+  const pcm = { sampleRate: 1000, channels: [a, b], length: frames };
+  const summary = summarizePeaks(pcm, 10);
+  assert.equal(summary.length, 10);
+  // First half is dominated by the left channel at 0.2 (|-0.5| on right => 0.5); second half by left 0.8.
+  for (let i = 0; i < 5; i++) assert.ok(Math.abs(summary[i] - 0.5) < 1e-4);
+  for (let i = 5; i < 10; i++) assert.ok(Math.abs(summary[i] - 0.8) < 1e-4);
+  // Requested bucket count is capped at 512 and invalid counts fall back to 256.
+  assert.equal(summarizePeaks(pcm, 5000).length, 512);
+  assert.equal(summarizePeaks(pcm, 0).length, 256);
+  // Silent and empty inputs stay finite and zero-filled.
+  assert.deepEqual(summarizePeaks(pcmFrom([[0, 0, 0]]), 3), [0, 0, 0]);
+  assert.deepEqual(summarizePeaks(null, 4), [0, 0, 0, 0]);
+  // Values saturate at 1 for out-of-range samples.
+  const loud = summarizePeaks(pcmFrom([[2, -3, 0.5]]), 3);
+  assert.equal(loud[0], 1);
+  assert.equal(loud[1], 1);
 });

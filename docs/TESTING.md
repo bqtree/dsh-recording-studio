@@ -21,13 +21,17 @@ check, and the tests on Node 22 and 24.
 | Loudness axis | `tests/unit/loudness-envelope.test.mjs` | momentary K-weighted envelope: 400 ms/100 ms point timing, 48 kHz/44.1 kHz stereo/mono, short clips/silence, level step response, agreement with integrated LUFS on steady tones |
 | Timeline viewport | `tests/unit/timeline.test.mjs` | fit/zoom limits and clamping, cursor-anchored zoom invariance, pan/center/follow page logic, zoom-to-range bounds, adaptive keyboard steps, 1/2/5×10ⁿ tick spacing and labels, scrollbar metrics/thumb drag mapping, layout, dBFS/LUFS mapping, keyboard selection/nudge state |
 | Peak pyramid | `tests/unit/peaks.test.mjs` | pyramid grouping/extrema, validation/empty inputs, raw-scan close zoom sample accuracy, coarse-level far zoom, stereo combining, out-of-range clamping, noisy brute-force superset check |
+| PCM helpers & WAV header | `tests/unit/pcm.test.mjs` | existing PCM/WAV16/WAV24 coverage plus `concatPcm` append/channel mismatch/sample-rate guard and `readWavInfo` metadata for PCM16/24 |
+| Library metadata | `tests/unit/library-model.test.mjs` | extension/MIME inference, filename/display-name sanitizers, tag dedupe/limits, asset defaults, patch whitelist/validation/analysis clamps, filter/sort/pagination/stats/tag counts, role inference |
 | Effect presets | `tests/unit/effects.test.mjs` | preset completeness, bounds, ASMR recipe values, immutable defaults, fresh copies |
 | Audio engine | `tests/unit/engine.test.mjs` | node graph wiring, parameter mapping, reverb impulse regeneration, tail formula, offline render latency/tail slicing, raw-copy export, StudioEngine play/time/pause/effect-toggle/destroy with mock AudioContext |
 | PCM worklet | `tests/unit/worklet.test.mjs` | blob worklet source evaluated in a VM, 2-channel chunk accumulation, stop flush, sample-exact reassembly |
 | Formatting/history | `tests/unit/format.test.mjs`, `tests/unit/history.test.mjs` | time/byte/date formatting, locale project names, undo-stack step/byte caps |
 | Host store & routes | `tests/integration/host-api.test.mjs` | safe names, unique saves, atomic temp cleanup, recent listing, read-back, draft save/read/overwrite/clear, corrupt metadata, traversal rejection, HTTP JSON errors |
+| Asset library Host | `tests/integration/library.test.mjs` | blob write/dedupe/name uniqueness/WAV validation/limits; patch validation; sorting/pagination/tags/stats; trash/restore/name collision/permanent delete/empty-trash; usage guard 409; corrupt index and missing blob errors; HTTP import/list/patch/audio full+Range+416/trash/restore/permanent/405 |
 | Packaging & DSH entry | `tests/integration/repo.test.mjs` | manifest metadata/scripts/exports/files, lockfile sync, docs presence, bundle syntax, lazy factory id, slot registration (sidebar id/order/label + main key), zh/en dictionary key & placeholder parity, theme-token-only CSS, no Harness Client UI imports |
 | Timeline UI wiring | `tests/integration/timeline-ui.test.mjs` | every TimelineEditor dictionary key exists in zh/en; entry uses TimelineEditor + apiRef and no WaveSurfer/loadBlob; canvas refs + pointer/keyboard handlers; viewport kept in refs; batched redraw; ResizeObserver/DPR/non-passive wheel; token-only canvas colours; new workspace classes; built bundle contents and dependency removal |
+| Library UI wiring | `tests/integration/library-ui.test.mjs` | all `library.*`/`workspace.*` keys exist in zh/en (including dynamic role/sort/stage/scope keys); StudioPage mounts LibraryWorkspace behind tabs and wires add-to-timeline; import/edit/audition/trash/drag action presence; file-list copy-before-clear; tag queue; client helper error fields; library/workspace CSS classes + responsive/reduced-motion; bundle markers and v0.4.0 |
 
 ## Manual verification checklist
 
@@ -47,6 +51,10 @@ verified in the app:
 9. Microphone recording: first-use permission, capture-path hint (PCM vs
    fallback), 30-minute limit, recording → waveform.
 10. Light/dark themes and narrow layout.
+11. Library: switch to 素材库 → empty state; import multiple files plus a duplicate and an unsupported file → cards appear, duplicate reused, failure reported; check role inference and metrics.
+12. Library editing: rename/role/tags/notes/favorite persist after switching tabs or reloading; audition plays and stops.
+13. Library filters: search, role, tag, sort, card/list; trash a used/unused asset, restore from trash, permanently delete with inline confirm; blob count drops.
+14. Add to timeline: load a library asset, append it to the current take, undo; replace current take; verify draft auto-save and exported WAV still work.
 
 ## Known manual/device boundaries
 
@@ -63,3 +71,10 @@ verified in the app:
   0.3.0 development. Real DSH desktop input remains the final manual check.
 - Main-thread peak/loudness computation is O(total samples) and currently runs
   on load/edit; measure with 10–30 minute takes before relying on M4 budgets.
+- v0.4.0 library UI was additionally exercised in a real headless Edge page
+  against the real Host API (import batch with duplicate + invalid file,
+  analysis, metadata edits, audition, filters, list/grid, trash/restore/
+  permanent delete, load/replace/append + undo, draft autosave). Library usage
+  count/guard is implemented and tested at the Host layer; the single-track
+  UI does not yet provide a usageProvider, so cards show 0 usage until the
+  multi-track project store lands in 0.5.0.

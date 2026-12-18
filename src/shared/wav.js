@@ -60,6 +60,53 @@ function writeAscii(view, offset, text) {
   for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
 }
 
+/**
+ * Read basic RIFF/WAVE format metadata without decoding samples. Throws on
+ * non-WAV input. Handles extra chunks (LIST/fact/JUNK) via a chunk walk.
+ */
+export function readWavInfo(bytes) {
+  if (!bytes || bytes.length < 44) throw new Error('Not a WAV file');
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const ascii = (offset, length) => String.fromCharCode(...bytes.subarray(offset, offset + length));
+  if (ascii(0, 4) !== 'RIFF' || ascii(8, 4) !== 'WAVE') throw new Error('Not a WAV file');
+  let offset = 12;
+  let format = null;
+  let dataBytes = 0;
+  while (offset + 8 <= bytes.length) {
+    const id = ascii(offset, 4);
+    const size = view.getUint32(offset + 4, true);
+    const body = offset + 8;
+    if (id === 'fmt ' && body + 16 <= bytes.length) {
+      format = {
+        audioFormat: view.getUint16(body, true),
+        channels: view.getUint16(body + 2, true),
+        sampleRate: view.getUint32(body + 4, true),
+        byteRate: view.getUint32(body + 8, true),
+        blockAlign: view.getUint16(body + 12, true),
+        bitsPerSample: view.getUint16(body + 14, true),
+      };
+    } else if (id === 'data') {
+      dataBytes = Math.min(size, Math.max(0, bytes.length - body));
+      break;
+    }
+    offset = body + size + (size % 2);
+  }
+  if (!format || !format.channels || !format.sampleRate) throw new Error('Missing fmt chunk');
+  const blockAlign = format.blockAlign || Math.max(1, format.channels * Math.ceil((format.bitsPerSample || 8) / 8));
+  const frames = dataBytes > 0 ? Math.floor(dataBytes / blockAlign) : 0;
+  const durationSec = frames > 0 ? frames / format.sampleRate : 0;
+  return {
+    audioFormat: format.audioFormat,
+    channels: format.channels,
+    sampleRate: format.sampleRate,
+    bitsPerSample: format.bitsPerSample,
+    byteRate: format.byteRate,
+    blockAlign,
+    frames,
+    durationSec,
+  };
+}
+
 /** Parses a PCM16 RIFF/WAVE byte array. Used by tests and by sanity checks. */
 export function decodeWav16(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
