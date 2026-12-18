@@ -56,6 +56,7 @@ npm run check        # build + test
 - [CONTRIBUTING.md](CONTRIBUTING.md)
 - [CHANGELOG.md](CHANGELOG.md)
 - [docs/ASMR-RECIPES.md](docs/ASMR-RECIPES.md)
+- [docs/EDITOR-REDESIGN.md](docs/EDITOR-REDESIGN.md) — v3 多轴/长音频工作台整体设计稿
 
 ## 已知边界
 
