@@ -16,7 +16,7 @@ function literalKeys(source) {
 }
 
 test('multi-track and import-sheet translation keys exist in zh and en', async () => {
-  const files = ['src/client/MultiTrackWorkspace.jsx', 'src/client/ImportSheet.jsx', 'src/client/WorkspaceTabs.jsx', 'src/client/index.jsx'];
+  const files = ['src/client/MultiTrackWorkspace.jsx', 'src/client/ImportSheet.jsx', 'src/client/MediaPanel.jsx', 'src/client/TuningPanel.jsx', 'src/client/RecorderPanel.jsx', 'src/client/WorkspaceTabs.jsx', 'src/client/index.jsx'];
   const keys = new Set();
   for (const file of files) for (const key of literalKeys(await read(file))) keys.add(key);
   for (const key of keys) {
@@ -33,14 +33,19 @@ test('multi-track and import-sheet translation keys exist in zh and en', async (
   }
 });
 
-test('StudioPage uses a registry-style WorkspaceTabs and mounts the new multi-track workspace', async () => {
+test('StudioPage renders one unified workspace: media, tracks, recording and tuning in a single interface', async () => {
   const index = await read('src/client/index.jsx');
-  assert.match(index, /import WorkspaceTabs from '\.\/WorkspaceTabs\.jsx'/);
   assert.match(index, /import MultiTrackWorkspace from '\.\/MultiTrackWorkspace\.jsx'/);
-  assert.match(index, /const workspaceItems = \[[\s\S]*?id: 'editor'[\s\S]*?id: 'multitrack'[\s\S]*?id: 'library'[\s\S]*?\];/);
-  assert.match(index, /<WorkspaceTabs items=\{workspaceItems\} value=\{workspace\} onChange=\{setWorkspace\} ariaLabel=\{tr\('workspace\.tabsAria'\)\} \/>/);
-  assert.match(index, /workspace === 'multitrack' \? \([\s\S]*?<MultiTrackWorkspace[\s\S]*?params=\{params\}[\s\S]*?effectsOn=\{effectsOn\}/);
-  assert.ok(!/rs-workspace-tab/.test(index), 'tab markup belongs in the reusable WorkspaceTabs component');
+  assert.match(index, /<MultiTrackWorkspace[\s\S]*?t=\{tr\}[\s\S]*?params=\{params\}[\s\S]*?effectsOn=\{effectsOn\}/);
+  assert.ok(!/import WorkspaceTabs from/.test(index), 'no page-level workspace tab bar is mounted');
+  const workbench = await read('src/client/MultiTrackWorkspace.jsx');
+  for (const token of ['import MediaPanel from', 'import TuningPanel from', 'import RecorderPanel from', '<MediaPanel', '<TuningPanel', '<RecorderPanel', 'onLaneDragOver', 'onLaneDrop', 'onEditorDropNew', 'st-inspector-tabs']) {
+    assert.ok(workbench.includes(token), `unified workbench missing ${token}`);
+  }
+  const media = await read('src/client/MediaPanel.jsx');
+  for (const token of ['draggable', 'onDragStart', 'application/x-rs-asset', 'uploadLibraryFile', 'audition', 'onDrop']) {
+    assert.ok(media.includes(token), `MediaPanel missing ${token}`);
+  }
 });
 
 test('WorkspaceTabs is generic and keyboard navigable', async () => {

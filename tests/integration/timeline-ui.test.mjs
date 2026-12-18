@@ -77,13 +77,13 @@ test('timeline stylesheet defines the canvas workspace and keeps token-only colo
   assert.match(css, /\.rs-tl-scroll\s*\{[^}]*touch-action:\s*none/);
 });
 
-test('built client bundle contains the new timeline and not the old WaveSurfer dependency', async () => {
+test('built client bundle contains the unified workbench and not the old WaveSurfer dependency', async () => {
   const bundle = await read('lib/client.js');
-  assert.match(bundle, /rs-tl-frame/);
-  assert.match(bundle, /timeline\.zoomSelection/);
-  assert.match(bundle, /timeline\.loudnessLane/);
-  assert.match(bundle, /measureMomentaryLoudness/);
-  assert.match(bundle, /buildPeakPyramid/);
+  assert.match(bundle, /mt-workbench/);
+  assert.match(bundle, /st-media-panel/);
+  assert.match(bundle, /st-inspector-tabs/);
+  assert.match(bundle, /multitrack\.import\.title/);
+  assert.match(bundle, /multitrack\.tabTuning/);
   assert.ok(!/wavesurfer\.js/i.test(bundle), 'bundle still references wavesurfer.js');
   assert.ok(await read('package.json').then((text) => !/"wavesurfer\.js"/.test(text)), 'unused wavesurfer dependency should be gone');
 });

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StudioEngine, renderProcessedPcm } from './engine.js';
-import { decodeAudioBytes, fetchAllAssets } from './library-client.js';
+import { decodeAudioBytes, fetchAllAssets, patchAsset, uploadLibraryFile } from './library-client.js';
 import { encodeWav } from '../shared/wav.js';
 import { alignExportLoudness, DEFAULT_LUFS_TARGET } from '../shared/loudness.js';
 import { mixProjectToPcm } from '../shared/mixdown.js';
@@ -24,6 +24,10 @@ import { chooseTickStep, clamp, formatTickLabel, formatZoomFactor } from '../sha
 import { fmtTime } from './format.js';
 import ImportSheet from './ImportSheet.jsx';
 import WaveThumb from './WaveThumb.jsx';
+import MediaPanel from './MediaPanel.jsx';
+import TuningPanel from './TuningPanel.jsx';
+import RecorderPanel from './RecorderPanel.jsx';
+import { inferRoleFromName } from '../shared/library-model.js';
 
 const API_BASE = '/recording-studio/api';
 const ROLES = ['voice', 'ambience', 'music', 'sfx', 'reference'];
@@ -36,7 +40,10 @@ const DEFAULT_PROJECT_NAME = '未命名多轨工程';
  * library; preview and export are produced by pure mixdown + the existing
  * master effect/loudness/WAV pipeline.
  */
-export default function MultiTrackWorkspace({ t, params, effectsOn, lufsTarget = DEFAULT_LUFS_TARGET }) {
+export default function MultiTrackWorkspace({
+  t, params, effectsOn, lufsTarget = DEFAULT_LUFS_TARGET,
+  presetId = 'asmr', onParamChange, onPresetChange, onToggleEffects, onResetEffects, onLufsChange,
+}) {
   const text = typeof t === 'function' ? t : (key) => key;
   const [project, setProject] = useState(() => createProject({ name: DEFAULT_PROJECT_NAME, sampleRate: 48000 }));
   const projectRef = useRef(project);
@@ -57,6 +64,10 @@ export default function MultiTrackWorkspace({ t, params, effectsOn, lufsTarget =
   const [scrollLeft, setScrollLeft] = useState(0);
   const [containerWidth, setContainerWidth] = useState(0);
   const [assetRevision, setAssetRevision] = useState(0);
+  const [assets, setAssets] = useState([]);
+  const [selectedAssetId, setSelectedAssetId] = useState(null);
+  const [rightTab, setRightTab] = useState('inspector');
+  const [dropHint, setDropHint] = useState(null);
 
   const scrollRef = useRef(null);
   const contentRef = useRef(null);
@@ -86,6 +97,7 @@ export default function MultiTrackWorkspace({ t, params, effectsOn, lufsTarget =
     let alive = true;
     fetchAllAssets({ deleted: false }).then(({ items }) => {
       if (!alive) return;
+      setAssets(items);
       setAssetMeta((prev) => {
         const next = { ...prev };
         for (const asset of items) next[asset.id] = asset;
@@ -407,6 +419,106 @@ export default function MultiTrackWorkspace({ t, params, effectsOn, lufsTarget =
     try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* optional */ }
   }, []);
 
+  const mergeAsset = useCallback((asset) => {
+    if (!asset || !asset.id) return;
+    setAssets((prev) => (prev.some((item) => item.id === asset.id) ? prev.map((item) => (item.id === asset.id ? { ...item, ...asset } : item)) : [asset, ...prev]));
+    setAssetMeta((prev) => ({ ...prev, [asset.id]: { ...(prev[asset.id] || {}), ...asset } }));
+  }, []);
+
+  const refreshAssets = useCallback(async () => {
+    try {
+      const { items } = await fetchAllAssets({ deleted: false });
+      setAssets(items);
+      const map = {};
+      for (const item of items) map[item.id] = item;
+      setAssetMeta((prev) => ({ ...map, ...prev }));
+    } catch { /* best effort */ }
+  }, []);
+
+  const placeAsset = useCallback((asset, trackId, startSec) => {
+    if (!asset) return;
+    let next = projectRef.current;
+    let targetId = trackId && findTrack(next, trackId) ? trackId : null;
+    if (!targetId) {
+      const track = createTrack({ name: asset.name || text('multitrack.newTrackName', { index: next.tracks.length + 1 }), role: asset.role || null });
+      next = addTrack(next, track);
+      targetId = track.id;
+    }
+    const clip = createClip({
+      assetId: asset.id, startSec: Math.max(0, Number(startSec) || 0), inSec: 0,
+      durationSec: asset.durationSec || 0.01, channel: 'source', name: asset.name || '素材',
+    });
+    next = addClip(next, clip, { trackId: targetId });
+    next = setActiveTrack(next, targetId);
+    projectRef.current = next;
+    setProject(next);
+    setSelectedClipId(clip.id);
+    setSelectedAssetId(asset.id);
+  }, [text]);
+
+  const dropTimeFromEvent = useCallback((event) => {
+    const content = contentRef.current;
+    const px = pxPerSecRef.current || 1;
+    if (!content) return playheadRef.current;
+    const rect = content.getBoundingClientRect();
+    const x = clamp(event.clientX - rect.left, 0, rect.width);
+    return Math.max(0, x / px);
+  }, []);
+
+  const hasAssetDrag = (event) => {
+    try { return Array.from(event.dataTransfer?.types || []).includes('application/x-rs-asset'); } catch { return false; }
+  };
+
+  const onLaneDragOver = useCallback((event, trackId) => {
+    if (!hasAssetDrag(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    setDropHint({ trackId, time: dropTimeFromEvent(event) });
+  }, [dropTimeFromEvent]);
+
+  const onLaneDrop = useCallback((event, trackId) => {
+    if (!hasAssetDrag(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const assetId = event.dataTransfer.getData('application/x-rs-asset');
+    const asset = assetMetaRef.current[assetId] || assets.find((item) => item.id === assetId);
+    setDropHint(null);
+    if (asset) placeAsset(asset, trackId, dropTimeFromEvent(event));
+  }, [assets, dropTimeFromEvent, placeAsset]);
+
+  const onEditorsDragOver = useCallback((event) => {
+    if (!hasAssetDrag(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  }, []);
+
+  const onEditorDropNew = useCallback((event) => {
+    if (!hasAssetDrag(event)) return;
+    event.preventDefault();
+    const assetId = event.dataTransfer.getData('application/x-rs-asset');
+    const asset = assetMetaRef.current[assetId] || assets.find((item) => item.id === assetId);
+    setDropHint(null);
+    if (asset) placeAsset(asset, null, dropTimeFromEvent(event));
+  }, [assets, dropTimeFromEvent, placeAsset]);
+
+  const handleMediaImported = useCallback((asset) => { mergeAsset(asset); }, [mergeAsset]);
+
+  const handleRecordedFile = useCallback(async (file) => {
+    try {
+      const result = await uploadLibraryFile(file);
+      let asset = result.asset;
+      if (asset && !asset.role) {
+        const inferred = inferRoleFromName('人声 ' + asset.name);
+        try { asset = await patchAsset(asset.id, { role: inferred || 'voice' }); } catch { /* optional */ }
+      }
+      mergeAsset(asset);
+      placeAsset(asset, null, playheadRef.current);
+      setNotice({ kind: 'success', text: text('multitrack.recorded', { name: asset.name }) });
+    } catch (err) {
+      setNotice({ kind: 'error', text: text('library.importFailed', { detail: String((err && err.message) || err) }) });
+    }
+  }, [mergeAsset, placeAsset, text]);
+
   const handleImportPlan = useCallback(async (plan) => {
     let next = projectRef.current;
     let lastClipId = null;
@@ -417,6 +529,11 @@ export default function MultiTrackWorkspace({ t, params, effectsOn, lufsTarget =
       const merged = { ...prev };
       for (const asset of assets) merged[asset.id] = asset;
       return merged;
+    });
+    setAssets((prev) => {
+      const map = new Map(prev.map((item) => [item.id, item]));
+      for (const asset of assets) map.set(asset.id, asset);
+      return [...map.values()];
     });
     const targetTrack = plan.dest === 'existing' ? findTrack(next, plan.targetTrackId) : null;
     if (targetTrack) {
@@ -521,7 +638,15 @@ export default function MultiTrackWorkspace({ t, params, effectsOn, lufsTarget =
       ) : null}
 
       <div className={`mt-workbench${inspectorOpen ? '' : ' is-inspector-hidden'}`}>
-        <div className="mt-editor">
+        <MediaPanel
+          t={text}
+          assets={assets}
+          selectedAssetId={selectedAssetId}
+          onSelect={setSelectedAssetId}
+          onImported={handleMediaImported}
+          onChanged={refreshAssets}
+        />
+        <div className="mt-editor" onDragOver={onEditorsDragOver} onDrop={onEditorDropNew}>
           {project.tracks.length === 0 ? (
             <div className="mt-empty">
               <div className="mt-empty-wave" aria-hidden="true"><WaveThumb peaks={null} /></div>
@@ -589,9 +714,11 @@ export default function MultiTrackWorkspace({ t, params, effectsOn, lufsTarget =
                   {project.tracks.map((track) => (
                     <div
                       key={track.id}
-                      className={`mt-lane${activeTrack && activeTrack.id === track.id ? ' is-active' : ''}`}
+                      className={`mt-lane${activeTrack && activeTrack.id === track.id ? ' is-active' : ''}${dropHint && dropHint.trackId === track.id ? ' is-drop-target' : ''}`}
                       data-track-id={track.id}
                       data-role={track.role || 'none'}
+                      onDragOver={(event) => onLaneDragOver(event, track.id)}
+                      onDrop={(event) => onLaneDrop(event, track.id)}
                       onPointerDown={(event) => {
                         seekFromPointer(event);
                         if (!activeTrack || activeTrack.id !== track.id) {
@@ -601,6 +728,7 @@ export default function MultiTrackWorkspace({ t, params, effectsOn, lufsTarget =
                         }
                       }}
                     >
+                      {dropHint && dropHint.trackId === track.id ? <div className="mt-drop-marker" style={{ left: `${dropHint.time * pxPerSec}px` }} aria-hidden="true"><span>{fmtTime(dropHint.time)}</span></div> : null}
                       {clipsForTrack(track.id).length === 0 ? <div className="mt-lane-empty">{text('multitrack.laneEmpty')}</div> : null}
                       {clipsForTrack(track.id).map((clip) => (
                         <div
@@ -630,6 +758,28 @@ export default function MultiTrackWorkspace({ t, params, effectsOn, lufsTarget =
 
         {inspectorOpen ? (
           <aside className="mt-inspector" aria-label={text('multitrack.inspectorAria')}>
+            <div className="st-inspector-tabs" role="tablist" aria-label={text('multitrack.inspectorAria')}>
+              <button type="button" role="tab" aria-selected={rightTab === 'inspector'} className={`st-inspector-tab${rightTab === 'inspector' ? ' is-active' : ''}`} onClick={() => setRightTab('inspector')}>{text('multitrack.tabInspector')}</button>
+              <button type="button" role="tab" aria-selected={rightTab === 'tuning'} className={`st-inspector-tab${rightTab === 'tuning' ? ' is-active' : ''}`} onClick={() => setRightTab('tuning')}>{text('multitrack.tabTuning')}</button>
+              <button type="button" role="tab" aria-selected={rightTab === 'record'} className={`st-inspector-tab${rightTab === 'record' ? ' is-active' : ''}`} onClick={() => setRightTab('record')}>{text('multitrack.tabRecord')}</button>
+            </div>
+            {rightTab === 'inspector' ? (
+            <>
+            {selectedAssetId && assets.find((asset) => asset.id === selectedAssetId) ? (() => {
+              const asset = assets.find((item) => item.id === selectedAssetId);
+              return (
+                <section className="mt-inspector-section">
+                  <div className="mt-inspector-title">{text('multitrack.assetTitle')}</div>
+                  <div className="mt-inspector-sub" title={asset.name}>{asset.name}</div>
+                  <div className="rs-lib-inspector-grid">
+                    <span>{text('library.meta.duration')}</span><strong>{asset.durationSec != null ? fmtTime(asset.durationSec) : '—'}</strong>
+                    <span>{text('library.field.role')}</span><strong>{text(`library.role.${asset.role || 'none'}`)}</strong>
+                    <span>{text('library.meta.channels')}</span><strong>{asset.channels || '—'}</strong>
+                  </div>
+                  <p className="rs-hint">{text('multitrack.assetDragHint')}</p>
+                </section>
+              );
+            })() : null}
             {selectedClip ? (
               <section className="mt-inspector-section">
                 <div className="mt-inspector-title">{text('multitrack.clipTitle')}</div>
@@ -673,6 +823,24 @@ export default function MultiTrackWorkspace({ t, params, effectsOn, lufsTarget =
             {!selectedClip && !selectedTrack ? <div className="mt-inspector-empty">{text('multitrack.inspectorEmpty')}</div> : null}
             {selectedClip && selectedTrack && selectedClip.trackId !== activeTrack?.id ? <p className="rs-hint">{text('multitrack.clipOnOtherTrack', { track: selectedTrack.name })}</p> : null}
             {selectedTrackIsActive && selectedClip ? <p className="rs-hint">{text('multitrack.clipHint')}</p> : null}
+            </>
+            ) : rightTab === 'tuning' ? (
+              <TuningPanel
+                t={text}
+                params={params}
+                effectsOn={effectsOn}
+                presetId={presetId}
+                lufsTarget={lufsTarget}
+                disabled={busy === 'export' || busy === 'save'}
+                onParamChange={onParamChange}
+                onPresetChange={onPresetChange}
+                onToggleEffects={onToggleEffects}
+                onLufsChange={onLufsChange}
+                onResetEffects={onResetEffects}
+              />
+            ) : (
+              <RecorderPanel t={text} disabled={busy === 'export' || busy === 'save'} onRecordedFile={handleRecordedFile} />
+            )}
           </aside>
         ) : null}
       </div>

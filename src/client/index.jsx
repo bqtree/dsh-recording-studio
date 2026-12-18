@@ -4,7 +4,6 @@ import { DICTS } from './i18n.js';
 import TimelineEditor from './TimelineEditor.jsx';
 import LibraryWorkspace from './LibraryWorkspace.jsx';
 import MultiTrackWorkspace from './MultiTrackWorkspace.jsx';
-import WorkspaceTabs from './WorkspaceTabs.jsx';
 import { decodeAudioBytes } from './library-client.js';
 import {
   applyFadePcm,
@@ -972,13 +971,10 @@ export function StudioPage() {
           <div>
             <div className="rs-kicker">{tr('kicker')}</div>
             <h1 className="rs-title">{tr('title')}</h1>
-            <p className="rs-sub">{workspace === 'library' ? tr('library.subtitle') : workspace === 'multitrack' ? tr('multitrack.subtitle') : tr('subtitle')}</p>
+            <p className="rs-sub">{tr('multitrack.subtitle')}</p>
           </div>
           <div className="rs-header-side">
-            <WorkspaceTabs items={workspaceItems} value={workspace} onChange={setWorkspace} ariaLabel={tr('workspace.tabsAria')} />
-            {workspace === 'editor' ? (
-              <span className="rs-status"><span className={`rs-status-dot ${statusDot}`} />{statusText}</span>
-            ) : null}
+            <span className="rs-status"><span className={`rs-status-dot ${statusDot}`} />{statusText}</span>
             <div className="rs-savedir">
               <span>{workspace === 'library' ? tr('library.dirLabel') : tr('saveDir')}:</span>
               <code title={health && health.libraryDir ? health.libraryDir : (health && health.outputDir ? health.outputDir : '')}>
@@ -990,13 +986,13 @@ export function StudioPage() {
           </div>
         </header>
 
-        {notice && workspace === 'editor' ? (
+        {notice && workspace === 'legacy' ? (
           <div className={`rs-notice rs-notice-${notice.kind || 'info'}`} role="status" onClick={() => setNotice(null)}>
             {notice.text}
           </div>
         ) : null}
 
-        {draftInfo && workspace === 'editor' ? (
+        {draftInfo && workspace === 'legacy' ? (
           <div className="rs-draft-banner" role="status">
             <span>
               {tr('draftFound', {
@@ -1012,7 +1008,19 @@ export function StudioPage() {
           </div>
         ) : null}
 
-        {workspace === 'library' ? (
+        <MultiTrackWorkspace
+          t={tr}
+          params={params}
+          effectsOn={effectsOn}
+          presetId={presetId}
+          lufsTarget={Number(lufsTarget) || DEFAULT_LUFS_TARGET}
+          onParamChange={updateParam}
+          onPresetChange={applyPreset}
+          onToggleEffects={toggleEffects}
+          onResetEffects={resetEffects}
+          onLufsChange={setLufsTarget}
+        />
+        {false && (workspace === 'library' ? (
           <LibraryWorkspace
             t={tr}
             hasPcm={Boolean(pcm)}
@@ -1397,7 +1405,7 @@ export function StudioPage() {
             </section>
           </aside>
         </div>
-        )}
+        ))}
         <p className="rs-footer-note">{tr('footer')}</p>
       </div>
       <input

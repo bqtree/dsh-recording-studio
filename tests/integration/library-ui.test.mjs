@@ -35,19 +35,21 @@ test('library UI translation keys exist in both zh and en dictionaries', async (
   assert.ok(keys.has('library.appendCurrent') || source.includes('appendCurrent'), 'timeline add actions should use dictionary keys');
 });
 
-test('StudioPage mounts LibraryWorkspace behind workspace tabs and wires add-to-timeline', async () => {
+test('StudioPage mounts one unified studio workbench with media, tuning and recording wired in', async () => {
   const index = await read('src/client/index.jsx');
   assert.match(index, /import LibraryWorkspace from '\.\/LibraryWorkspace\.jsx'/);
-  assert.match(index, /const \[workspace, setWorkspace\] = useState\('editor'\)/);
-  assert.match(index, /import WorkspaceTabs from '\.\/WorkspaceTabs\.jsx'/);
-  assert.match(index, /<WorkspaceTabs items=\{workspaceItems\} value=\{workspace\} onChange=\{setWorkspace\}/);
-  assert.match(index, /\{ id: 'editor', label: tr\('workspace\.editor'\) \}[\s\S]*?\{ id: 'library', label: tr\('workspace\.library'\) \}/);
-  assert.match(index, /workspace === 'library' \? \([\s\S]*?<LibraryWorkspace[\s\S]*?t=\{tr\}[\s\S]*?hasPcm=\{Boolean\(pcm\)\}[\s\S]*?busy=\{Boolean\(busy\)\}[\s\S]*?onAddToTimeline=\{addLibraryAssetToTimeline\}/);
+  assert.match(index, /import MultiTrackWorkspace from '\.\/MultiTrackWorkspace\.jsx'/);
+  assert.match(index, /<MultiTrackWorkspace[\s\S]*?t=\{tr\}[\s\S]*?params=\{params\}[\s\S]*?effectsOn=\{effectsOn\}[\s\S]*?presetId=\{presetId\}[\s\S]*?onParamChange=\{updateParam\}[\s\S]*?onPresetChange=\{applyPreset\}[\s\S]*?onToggleEffects=\{toggleEffects\}[\s\S]*?onLufsChange=\{setLufsTarget\}/);
+  assert.ok(!/rs-workspace-tabs|WorkspaceTabs/.test(index.split('const workspaceItems')[0].replace(/^\s*\/\/.*$/gm, '')), 'visible page should not render workspace tabs');
   assert.match(index, /const addLibraryAssetToTimeline = useCallback\(async \(asset, mode = 'replace'\)/);
   assert.match(index, /concatPcm\(previous, decoded\)/);
   assert.match(index, /applyPcm\(decoded, \{ recordHistory: Boolean\(previous\), clearHistory: false \}\)/);
   assert.match(index, /recordHistory: true/);
   assert.match(index, /decodeAudioBytes\(bytes\)/);
+  const multitrack = await read('src/client/MultiTrackWorkspace.jsx');
+  for (const component of ['MediaPanel', 'TuningPanel', 'RecorderPanel', 'ImportSheet']) {
+    assert.match(multitrack, new RegExp(`<${component}|import ${component} from`), `unified workbench should mount ${component}`);
+  }
 });
 
 test('LibraryWorkspace implements import, analysis, editing, audition, trash and timeline actions', async () => {

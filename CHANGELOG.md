@@ -4,6 +4,28 @@ All notable changes to this project are documented here. The project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic
 versioning for the DSH plugin package.
 
+## [Unreleased] — unified single-workbench layout
+
+### Changed
+
+- Removed the visible `剪辑｜多轨｜素材库` page tabs. The studio is now one
+  CapCut-style workbench: **media bay on the left, tracks/timeline in the
+  centre, contextual panel on the right**, with transport/export below.
+- Added `MediaPanel.jsx`: searchable/favourite-able media list with waveform
+  thumbnails, audition, library import and native drag (`draggable`) onto the
+  timeline. Dropping on a lane adds a clip at the pointer time; dropping over
+  the empty editor creates a new axis. Full file drop on the media bay imports
+  into the asset library.
+- Right panel now has tabs: **属性 / 调音 / 录音**. `TuningPanel.jsx` reuses the
+  existing ASMR master parameters (preset, EQ, compressor, reverb, delay,
+  output, limiter, LUFS target); `RecorderPanel.jsx` records through the
+  existing AudioWorklet/MediaRecorder path and drops the finished WAV into the
+  asset library plus a new voice axis at the playhead.
+- Left media bay and all right-panel tabs are independent components; layout
+  collapses to a vertical stack on narrow widths and the right inspector can
+  still be hidden to give the timeline the full width.
+- Tests updated for the unified shell; 121 tests remain green.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added

@@ -1,0 +1,192 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPcmCapture } from './engine.js';
+import { encodeWav16 } from '../shared/wav.js';
+import { decodeAudioBytes } from './library-client.js';
+
+/** Right-panel microphone recorder. Produces a WAV File for the host workbench. */
+export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
+  const text = typeof t === 'function' ? t : (key) => key;
+  const [devices, setDevices] = useState([]);
+  const [deviceId, setDeviceId] = useState('');
+  const [recording, setRecording] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [error, setError] = useState('');
+  const stateRef = useRef(null);
+  const meterRef = useRef(null);
+  const startedAtRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    (async () => {
+      try {
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') return;
+        const all = await navigator.mediaDevices.enumerateDevices();
+        const inputs = all.filter((d) => d.kind === 'audioinput');
+        if (!mountedRef.current) return;
+        setDevices(inputs);
+        setDeviceId((prev) => (prev && inputs.some((d) => d.deviceId === prev) ? prev : (inputs[0] ? inputs[0].deviceId : '')));
+      } catch { /* labels may be hidden until permission */ }
+    })();
+    return () => {
+      mountedRef.current = false;
+      const state = stateRef.current;
+      stateRef.current = null;
+      if (state) {
+        try { if (state.timer) clearInterval(state.timer); if (state.raf) cancelAnimationFrame(state.raf); } catch { /* ignore */ }
+        try { for (const track of state.stream.getTracks()) track.stop(); } catch { /* ignore */ }
+        try { state.recorder && state.recorder.state !== 'inactive' && state.recorder.stop(); } catch { /* ignore */ }
+        try { state.ctx && state.ctx.close(); } catch { /* ignore */ }
+      }
+    };
+  }, []);
+
+  const refreshDevices = useCallback(async () => {
+    try {
+      const all = await navigator.mediaDevices.enumerateDevices();
+      const inputs = all.filter((d) => d.kind === 'audioinput');
+      setDevices(inputs);
+      setDeviceId((prev) => (prev && inputs.some((d) => d.deviceId === prev) ? prev : (inputs[0] ? inputs[0].deviceId : '')));
+    } catch { /* optional */ }
+  }, []);
+
+  const finish = useCallback(async (state, recovered) => {
+    if (state.finished) return;
+    state.finished = true;
+    try {
+      if (state.timer) clearInterval(state.timer);
+      if (state.raf) cancelAnimationFrame(state.raf);
+      for (const track of state.stream.getTracks()) track.stop();
+      let bytes = null;
+      if (state.capture) {
+        let pcm = recovered;
+        if (!pcm) { try { pcm = await state.capture.stop(); } catch { pcm = null; } }
+        if (pcm && pcm.channels && pcm.length) bytes = encodeWav16(pcm);
+      } else if (state.recorder && state.chunks.length) {
+        const blob = new Blob(state.chunks, { type: state.mime || 'audio/webm' });
+        const decoded = await decodeAudioBytes(new Uint8Array(await blob.arrayBuffer()));
+        bytes = encodeWav16(decoded);
+      }
+      try { await state.ctx.close(); } catch { /* ignore */ }
+      if (!bytes) throw new Error(text('noAudioData'));
+      const name = `录音_${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}.wav`;
+      const file = new File([bytes], name, { type: 'audio/wav' });
+      if (mountedRef.current) { setRecording(false); setElapsed(0); setBusy(false); }
+      stateRef.current = null;
+      await onRecordedFile(file);
+    } catch (err) {
+      if (mountedRef.current) { setError(String((err && err.message) || err)); setRecording(false); setBusy(false); }
+    }
+  }, [onRecordedFile, text]);
+
+  const start = useCallback(async () => {
+    if (recording || busy || disabled) return;
+    setError('');
+    setBusy(true);
+    try {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') throw new Error(text('micUnavailable'));
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+          echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+          channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 },
+        },
+        video: false,
+      });
+      if (!mountedRef.current) { for (const track of stream.getTracks()) track.stop(); return; }
+      const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!Ctor) throw new Error(text('micUnavailable'));
+      const ctx = new Ctor({ latencyHint: 'interactive' });
+      if (ctx.state === 'suspended') { try { await ctx.resume(); } catch { /* ignore */ } }
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.55;
+      const mute = ctx.createGain();
+      mute.gain.value = 0;
+      source.connect(analyser);
+      analyser.connect(mute);
+      mute.connect(ctx.destination);
+      let capture = null;
+      try { capture = await createPcmCapture(ctx); source.connect(capture.node); capture.node.connect(mute); } catch { capture = null; }
+      const state = { stream, ctx, capture, chunks: [], recorder: null, mime: '', finished: false, timer: 0, raf: 0 };
+      if (!capture) {
+        if (typeof window.MediaRecorder !== 'function') throw new Error(text('micUnavailable'));
+        const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+        const mimeType = candidates.find((type) => { try { return window.MediaRecorder.isTypeSupported(type); } catch { return false; } }) || '';
+        try { state.recorder = mimeType ? new window.MediaRecorder(stream, { mimeType, audioBitsPerSecond: 192000 }) : new window.MediaRecorder(stream); } catch { state.recorder = new window.MediaRecorder(stream); }
+        state.mime = state.recorder.mimeType || mimeType || 'audio/webm';
+        state.recorder.ondataavailable = (event) => { if (event.data && event.data.size > 0) state.chunks.push(event.data); };
+        state.recorder.onstop = () => { finish(state, null); };
+        state.recorder.start(250);
+      }
+      stateRef.current = state;
+      startedAtRef.current = performance.now();
+      setRecording(true);
+      setBusy(false);
+      setElapsed(0);
+      const data = new Uint8Array(analyser.fftSize);
+      const loop = () => {
+        if (stateRef.current !== state) return;
+        try {
+          analyser.getByteTimeDomainData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) { const x = (data[i] - 128) / 128; sum += x * x; }
+          const pct = Math.max(0, Math.min(100, Math.round(Math.pow(Math.sqrt(sum / data.length), 0.5) * 120)));
+          if (meterRef.current) meterRef.current.style.width = `${pct}%`;
+        } catch { /* best effort */ }
+        state.raf = requestAnimationFrame(loop);
+      };
+      state.raf = requestAnimationFrame(loop);
+      state.timer = setInterval(() => {
+        if (stateRef.current !== state) return;
+        const seconds = (performance.now() - startedAtRef.current) / 1000;
+        if (mountedRef.current) setElapsed(seconds);
+        if (seconds >= 1800 && !state.finished) stop(state);
+      }, 200);
+      // eslint-disable-next-line no-use-before-define
+      state.stop = () => stop(state);
+    } catch (err) {
+      if (mountedRef.current) {
+        setBusy(false);
+        const detail = String((err && err.message) || err);
+        setError(detail || text('micDenied'));
+      }
+    }
+  }, [deviceId, disabled, recording, busy, text, finish]);
+
+  function stop(state) {
+    if (!state || state.finished) return;
+    setBusy(true);
+    if (state.capture) {
+      state.capture.stop().then((pcm) => finish(state, pcm)).catch(() => finish(state, null));
+    } else if (state.recorder) {
+      try { if (state.recorder.state !== 'inactive') state.recorder.stop(); else finish(state, null); } catch { finish(state, null); }
+    } else {
+      finish(state, null);
+    }
+  }
+
+  return (
+    <div className="st-recorder-panel">
+      <div className="st-record-row">
+        <button type="button" className={`rs-btn${recording ? ' rs-btn-record' : ' rs-btn-primary'}`} disabled={busy || (disabled && !recording)} onClick={() => (recording ? stop(stateRef.current) : start())}>
+          {recording ? `■ ${text('stopRecord')}` : `● ${text('startRecord')}`}
+        </button>
+        <span className="rs-rec-time">{Math.floor(elapsed / 60).toString().padStart(2, '0')}:{Math.floor(elapsed % 60).toString().padStart(2, '0')}</span>
+      </div>
+      <div className="rs-rec-meter" aria-hidden="true"><div className="rs-rec-meter-fill" ref={meterRef} /></div>
+      <label className="st-record-device"><span>{text('device')}</span>
+        <select className="rs-select" value={deviceId} disabled={recording || busy} onChange={(event) => setDeviceId(event.target.value)} aria-label={text('device')}>
+          {devices.length === 0 ? <option value="">{text('defaultMic')}</option> : null}
+          {devices.map((device, index) => <option key={device.deviceId || index} value={device.deviceId}>{device.label || `${text('defaultMic')} ${index + 1}`}</option>)}
+        </select>
+        <button type="button" className="rs-btn rs-btn-small" disabled={recording} onClick={refreshDevices}>{text('refreshDevices')}</button>
+      </label>
+      <p className="rs-hint">{text('recordHint')}</p>
+      {error ? <div className="rs-notice rs-notice-error" role="alert">{error}</div> : null}
+      <p className="rs-hint">{text('multitrack.recordHint')}</p>
+    </div>
+  );
+}
