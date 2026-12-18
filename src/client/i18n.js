@@ -284,8 +284,9 @@ export const DICTS = {
     'multitrack.assetTitle': '选中素材',
     'multitrack.assetDragHint': '把音频拖到时间线轨道上即可落位；拖到空白区域会新建轨道。',
     'multitrack.tabInspector': '属性',
-    'multitrack.tabTuning': '调音',
     'multitrack.tabRecord': '录音',
+    'multitrack.recordSettings': '录音与调音设置',
+    'multitrack.recordSettingsHint': '调音是录音的一部分：预设、均衡、压缩、混响、延迟与输出限幅都在这里调好，再开始录音或试听。',
     'multitrack.recordHint': '录音结束后会自动进入素材库，并在播放头处新建一条人声轴。建议佩戴耳机监听，避免扬声器被麦克风拾回。',
     'multitrack.recorded': '已录制并加入新轨道：{name}',
 
@@ -640,8 +641,9 @@ export const DICTS = {
     'multitrack.assetTitle': 'Selected media',
     'multitrack.assetDragHint': 'Drag audio onto a timeline track to place it; drop on empty space to create a new track.',
     'multitrack.tabInspector': 'Inspect',
-    'multitrack.tabTuning': 'Tuning',
     'multitrack.tabRecord': 'Record',
+    'multitrack.recordSettings': 'Recording & tuning settings',
+    'multitrack.recordSettingsHint': 'Tuning lives inside recording: choose the preset, EQ, compressor, reverb, delay and output limiter here before recording or auditioning.',
     'multitrack.recordHint': 'When recording ends the take enters the media library and creates a new voice axis at the playhead. Headphones are recommended to avoid speaker bleed.',
     'multitrack.recorded': 'Recorded and added on a new track: {name}',
 

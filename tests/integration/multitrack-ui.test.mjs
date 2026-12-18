@@ -42,6 +42,8 @@ test('StudioPage renders one unified workspace: media, tracks, recording and tun
   for (const token of ['import MediaPanel from', 'import TuningPanel from', 'import RecorderPanel from', '<MediaPanel', '<TuningPanel', '<RecorderPanel', 'onLaneDragOver', 'onLaneDrop', 'onEditorDropNew', 'st-inspector-tabs']) {
     assert.ok(workbench.includes(token), `unified workbench missing ${token}`);
   }
+  assert.ok(!/multitrack\.tabTuning/.test(workbench), 'tuning is no longer a top-level inspector tab');
+  assert.match(workbench, /rightTab === 'record'[\s\S]*?<RecorderPanel[\s\S]*?st-record-settings[\s\S]*?multitrack\.recordSettings[\s\S]*?<TuningPanel/);
   const media = await read('src/client/MediaPanel.jsx');
   for (const token of ['draggable', 'onDragStart', 'application/x-rs-asset', 'uploadLibraryFile', 'audition', 'onDrop']) {
     assert.ok(media.includes(token), `MediaPanel missing ${token}`);

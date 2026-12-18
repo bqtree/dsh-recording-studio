@@ -16,9 +16,10 @@ versioning for the DSH plugin package.
   timeline. Dropping on a lane adds a clip at the pointer time; dropping over
   the empty editor creates a new axis. Full file drop on the media bay imports
   into the asset library.
-- Right panel now has tabs: **属性 / 调音 / 录音**. `TuningPanel.jsx` reuses the
-  existing ASMR master parameters (preset, EQ, compressor, reverb, delay,
-  output, limiter, LUFS target); `RecorderPanel.jsx` records through the
+- Right panel now has two tabs: **属性 / 录音**. Tuning is a child setting of
+  recording, not a top-level tab: the record tab renders `RecorderPanel.jsx`
+  followed by a "Recording & tuning settings" section using `TuningPanel.jsx`
+  (preset, EQ, compressor, reverb, delay, output, limiter, LUFS target); `RecorderPanel.jsx` records through the
   existing AudioWorklet/MediaRecorder path and drops the finished WAV into the
   asset library plus a new voice axis at the playhead.
 - Left media bay and all right-panel tabs are independent components; layout

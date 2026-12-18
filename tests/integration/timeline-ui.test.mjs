@@ -83,7 +83,7 @@ test('built client bundle contains the unified workbench and not the old WaveSur
   assert.match(bundle, /st-media-panel/);
   assert.match(bundle, /st-inspector-tabs/);
   assert.match(bundle, /multitrack\.import\.title/);
-  assert.match(bundle, /multitrack\.tabTuning/);
+  assert.match(bundle, /multitrack\.recordSettings/);
   assert.ok(!/wavesurfer\.js/i.test(bundle), 'bundle still references wavesurfer.js');
   assert.ok(await read('package.json').then((text) => !/"wavesurfer\.js"/.test(text)), 'unused wavesurfer dependency should be gone');
 });

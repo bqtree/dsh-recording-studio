@@ -760,7 +760,6 @@ export default function MultiTrackWorkspace({
           <aside className="mt-inspector" aria-label={text('multitrack.inspectorAria')}>
             <div className="st-inspector-tabs" role="tablist" aria-label={text('multitrack.inspectorAria')}>
               <button type="button" role="tab" aria-selected={rightTab === 'inspector'} className={`st-inspector-tab${rightTab === 'inspector' ? ' is-active' : ''}`} onClick={() => setRightTab('inspector')}>{text('multitrack.tabInspector')}</button>
-              <button type="button" role="tab" aria-selected={rightTab === 'tuning'} className={`st-inspector-tab${rightTab === 'tuning' ? ' is-active' : ''}`} onClick={() => setRightTab('tuning')}>{text('multitrack.tabTuning')}</button>
               <button type="button" role="tab" aria-selected={rightTab === 'record'} className={`st-inspector-tab${rightTab === 'record' ? ' is-active' : ''}`} onClick={() => setRightTab('record')}>{text('multitrack.tabRecord')}</button>
             </div>
             {rightTab === 'inspector' ? (
@@ -824,22 +823,27 @@ export default function MultiTrackWorkspace({
             {selectedClip && selectedTrack && selectedClip.trackId !== activeTrack?.id ? <p className="rs-hint">{text('multitrack.clipOnOtherTrack', { track: selectedTrack.name })}</p> : null}
             {selectedTrackIsActive && selectedClip ? <p className="rs-hint">{text('multitrack.clipHint')}</p> : null}
             </>
-            ) : rightTab === 'tuning' ? (
-              <TuningPanel
-                t={text}
-                params={params}
-                effectsOn={effectsOn}
-                presetId={presetId}
-                lufsTarget={lufsTarget}
-                disabled={busy === 'export' || busy === 'save'}
-                onParamChange={onParamChange}
-                onPresetChange={onPresetChange}
-                onToggleEffects={onToggleEffects}
-                onLufsChange={onLufsChange}
-                onResetEffects={onResetEffects}
-              />
             ) : (
-              <RecorderPanel t={text} disabled={busy === 'export' || busy === 'save'} onRecordedFile={handleRecordedFile} />
+              <>
+                <RecorderPanel t={text} disabled={busy === 'export' || busy === 'save'} onRecordedFile={handleRecordedFile} />
+                <section className="st-record-settings" aria-label={text('multitrack.recordSettings')}>
+                  <div className="st-record-settings-title">{text('multitrack.recordSettings')}</div>
+                  <p className="rs-hint">{text('multitrack.recordSettingsHint')}</p>
+                  <TuningPanel
+                    t={text}
+                    params={params}
+                    effectsOn={effectsOn}
+                    presetId={presetId}
+                    lufsTarget={lufsTarget}
+                    disabled={busy === 'export' || busy === 'save'}
+                    onParamChange={onParamChange}
+                    onPresetChange={onPresetChange}
+                    onToggleEffects={onToggleEffects}
+                    onLufsChange={onLufsChange}
+                    onResetEffects={onResetEffects}
+                  />
+                </section>
+              </>
             )}
           </aside>
         ) : null}
