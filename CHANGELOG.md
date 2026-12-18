@@ -4,6 +4,28 @@ All notable changes to this project are documented here. The project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic
 versioning for the DSH plugin package.
 
+## [0.7.0] - 2026-12-19
+
+### Added — every DSH language
+
+- Complete UI dictionaries for all eight languages shipped with DSH common
+  copy: Simplified Chinese, English, Japanese, Spanish, French, German,
+  Russian and Portuguese. Every key and `{placeholder}` matches across all
+  eight modules under `src/client/locales/`.
+- Plugin Manager metadata (`locale/{ja,es,fr,de,ru,pt}.json`) added for the six
+  new languages; title and creator-facing description stay short and fall
+  back to the README for details.
+- Locale resolution follows exact DSH locale ids, region variants
+  (`ja-JP`, `pt-BR`, `zh-CN`, …), the DSH catalog fallback chain for language
+  packs, and finally English. All eight dictionaries register with
+  `ctx.locale`, `locale/change` re-renders the studio, and default
+  project/recording filenames and checkpoint clock labels are language-neutral.
+
+### Changed
+
+- Split dictionaries from the monolithic `i18n.js` into one module per
+  language; the aggregator exports `DICTS`, `LOCALE_IDS` and `resolveLocale`
+  for UI and tests.
 ## [0.6.0] - 2026-12-19
 
 ### Changed — DSH-native look, language and sharing docs

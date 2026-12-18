@@ -4,7 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { DICTS } from '../../src/client/i18n.js';
+import { DICTS, LOCALE_IDS, resolveLocale } from '../../src/client/i18n.js';
 import { errorMessage } from '../../src/client/error-text.js';
 import { PRESET_ORDER } from '../../src/shared/effects.js';
 
@@ -20,7 +20,7 @@ test('package manifest declares a bundle, client and display resources', async (
   const patch = await readFile(path.join(root, 'cordis.patch.yml'), 'utf8');
   assert.match(patch, /id: recording-studio/);
   assert.match(patch, /name: '@local\/dsh-recording-studio'/);
-  for (const file of ['index.js', 'lib/client.js', 'locale/zh.json', 'locale/en.json', 'icon.svg']) {
+  for (const file of ['index.js', 'lib/client.js', 'icon.svg', ...LOCALE_IDS.map((id) => `locale/${id}.json`)]) {
     const info = await stat(path.join(root, file));
     assert.ok(info.size > 0, `${file} is empty`);
   }
@@ -53,7 +53,7 @@ test('manifest is release-ready: metadata, scripts and runtime files are all pre
 });
 
 test('locale metadata is modest, localized and falls back to the README; the icon is self-contained SVG', async () => {
-  for (const id of ['zh', 'en']) {
+  for (const id of LOCALE_IDS) {
     const meta = JSON.parse(await readFile(path.join(root, 'locale', `${id}.json`), 'utf8')).meta;
     assert.ok(meta.title && meta.description);
     assert.equal(meta.detail, undefined, 'stale text detail page should yield to the README');
@@ -116,10 +116,14 @@ test('client entry registers the sidebar icon and main panel with the expected i
   const slots = [];
   const injections = [];
   const effects = [];
+  const registeredLocales = [];
+  let currentLocale = 'zh';
+  let localeCatalog = LOCALE_IDS.map((id) => ({ id, fallback: 'en' }));
+  let subscribed = false;
   const locale = {
-    getLocale: () => ({ id: 'zh-CN', active: 'zh-CN' }),
-    register: () => () => {},
-    subscribe: () => () => {},
+    getLocale: () => ({ active: currentLocale, locales: localeCatalog }),
+    register: (ns, id) => { registeredLocales.push([ns, id]); return () => {}; },
+    subscribe: () => { subscribed = true; return () => {}; },
   };
   const ctx = {
     get: (name) => (name === 'locale' ? locale : undefined),
@@ -132,6 +136,8 @@ test('client entry registers the sidebar icon and main panel with the expected i
     },
   };
   exported.apply(ctx);
+  assert.deepEqual(registeredLocales, LOCALE_IDS.map((id) => ['recording-studio', id]));
+  assert.equal(subscribed, true);
   assert.deepEqual(injections, ['sidebar.panellist', 'main']);
   assert.equal(slots.length, 2);
   const nav = slots.find((entry) => entry.options.name === 'sidebar.panellist');
@@ -141,26 +147,48 @@ test('client entry registers the sidebar icon and main panel with the expected i
   const main = slots.find((entry) => entry.options.name === 'main');
   assert.equal(main.options.key, 'recording-studio');
   assert.equal(typeof main.component, 'function');
+  for (const id of LOCALE_IDS) {
+    currentLocale = id;
+    assert.equal(nav.options.label(), DICTS[id].nav);
+  }
+  currentLocale = 'pt-BR';
+  assert.equal(nav.options.label(), DICTS.pt.nav);
+  currentLocale = 'ko';
+  localeCatalog = [...localeCatalog, { id: 'ko', fallback: 'ja' }];
+  assert.equal(nav.options.label(), DICTS.ja.nav);
   assert.equal(effects.length, 2);
   for (const dispose of effects) { if (typeof dispose === 'function') dispose(); }
 });
 
-test('zh and en dictionaries have identical keys, placeholders and preset labels', () => {
+test('all supported dictionaries have identical keys, placeholders and preset labels', () => {
+  assert.deepEqual(LOCALE_IDS, ['zh', 'en', 'ja', 'es', 'fr', 'de', 'ru', 'pt']);
   const zhKeys = Object.keys(DICTS.zh).sort();
-  const enKeys = Object.keys(DICTS.en).sort();
-  assert.deepEqual(zhKeys, enKeys);
   const placeholder = (text) => (String(text).match(/\{\w+\}/g) || []).sort();
-  for (const key of zhKeys) {
-    assert.ok(String(DICTS.zh[key]).trim().length > 0, `empty zh.${key}`);
-    assert.ok(String(DICTS.en[key]).trim().length > 0, `empty en.${key}`);
-    assert.deepEqual(placeholder(DICTS.zh[key]), placeholder(DICTS.en[key]), `placeholder mismatch: ${key}`);
+  for (const lang of LOCALE_IDS) {
+    assert.deepEqual(Object.keys(DICTS[lang]).sort(), zhKeys, `${lang} keys differ from zh`);
+    for (const key of zhKeys) {
+      assert.ok(String(DICTS[lang][key]).trim().length > 0, `empty ${lang}.${key}`);
+      assert.deepEqual(placeholder(DICTS[lang][key]), placeholder(DICTS.zh[key]), `placeholder mismatch: ${lang}.${key}`);
+    }
+    for (const id of PRESET_ORDER) {
+      assert.ok(DICTS[lang][`preset.${id}`], `missing ${lang} preset label ${id}`);
+    }
+    assert.match(DICTS[lang]['footer'], /v0\.7\.0/);
   }
-  for (const id of PRESET_ORDER) {
-    assert.ok(DICTS.zh[`preset.${id}`], `missing zh preset label ${id}`);
-    assert.ok(DICTS.en[`preset.${id}`], `missing en preset label ${id}`);
-  }
-  assert.match(DICTS.zh['footer'], /v0\.6\.0/);
-  assert.match(DICTS.en['footer'], /v0\.6\.0/);
+});
+
+test('locale resolution covers DSH region tags, language packs and English fallback', () => {
+  for (const id of LOCALE_IDS) assert.equal(resolveLocale(id), id);
+  assert.equal(resolveLocale('ja-JP'), 'ja');
+  assert.equal(resolveLocale('pt_BR'), 'pt');
+  assert.equal(resolveLocale('de-DE'), 'de');
+  assert.equal(resolveLocale('fr-CA'), 'fr');
+  assert.equal(resolveLocale('es-419'), 'es');
+  assert.equal(resolveLocale('ru-RU'), 'ru');
+  assert.equal(resolveLocale('zh-CN'), 'zh');
+  assert.equal(resolveLocale('ko', [{ id: 'ko', fallback: 'en' }]), 'en');
+  assert.equal(resolveLocale('ko', [{ id: 'ko', fallback: 'ja' }]), 'ja');
+  assert.equal(resolveLocale('xx-YY'), 'en');
 });
 
 test('client stylesheet uses only known DSH theme tokens and no literal hex colors', async () => {

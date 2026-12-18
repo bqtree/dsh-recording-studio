@@ -29,9 +29,9 @@ check, and the tests on Node 22 and 24.
 | Formatting/history | `tests/unit/format.test.mjs`, `tests/unit/history.test.mjs` | time/byte/date formatting, locale project names, undo-stack step/byte caps |
 | Host store & routes | `tests/integration/host-api.test.mjs` | safe names, unique saves, atomic temp cleanup, recent listing, read-back, draft save/read/overwrite/clear, corrupt metadata, traversal rejection, HTTP JSON errors |
 | Asset library Host | `tests/integration/library.test.mjs` | blob write/dedupe/name uniqueness/WAV validation/limits; patch validation; sorting/pagination/tags/stats; trash/restore/name collision/permanent delete/empty-trash; usage guard 409; corrupt index and missing blob errors; HTTP import/list/patch/audio full+Range+416/trash/restore/permanent/405 |
-| Packaging & DSH entry | `tests/integration/repo.test.mjs` | manifest metadata/scripts/exports/files, lockfile sync, docs presence, bundle syntax, lazy factory id, slot registration (sidebar id/order/label + main key), zh/en dictionary key & placeholder parity, theme-token-only CSS, no Harness Client UI imports |
-| Timeline UI wiring | `tests/integration/timeline-ui.test.mjs` | every TimelineEditor dictionary key exists in zh/en; entry uses TimelineEditor + apiRef and no WaveSurfer/loadBlob; canvas refs + pointer/keyboard handlers; viewport kept in refs; batched redraw; ResizeObserver/DPR/non-passive wheel; token-only canvas colours; new workspace classes; built bundle contents and dependency removal |
-| Library UI wiring | `tests/integration/library-ui.test.mjs` | all `library.*`/`workspace.*` keys exist in zh/en (including dynamic role/sort/stage/scope keys); StudioPage mounts LibraryWorkspace behind tabs and wires add-to-timeline; import/edit/audition/trash/drag action presence; file-list copy-before-clear; tag queue; client helper error fields; library/workspace CSS classes + responsive/reduced-motion; bundle markers and v0.4.0 |
+| Packaging & DSH entry | `tests/integration/repo.test.mjs` | manifest metadata/scripts/exports/files, lockfile sync, docs presence, bundle syntax, lazy factory id, slot registration (sidebar id/order/label + main key), eight-language key/placeholder parity, locale resolution, theme-token-only CSS, no Harness Client UI imports |
+| Timeline UI wiring | `tests/integration/timeline-ui.test.mjs` | every TimelineEditor dictionary key exists in all eight languages; entry uses TimelineEditor + apiRef and no WaveSurfer/loadBlob; canvas refs + pointer/keyboard handlers; viewport kept in refs; batched redraw; ResizeObserver/DPR/non-passive wheel; token-only canvas colours; new workspace classes; built bundle contents and dependency removal |
+| Library UI wiring | `tests/integration/library-ui.test.mjs` | all `library.*`/`workspace.*` keys exist in all eight languages (including dynamic role/sort/stage/scope keys); StudioPage mounts LibraryWorkspace behind tabs and wires add-to-timeline; import/edit/audition/trash/drag action presence; file-list copy-before-clear; tag queue; client helper error fields; library/workspace CSS classes + responsive/reduced-motion; bundle markers and version footer |
 
 ## Manual verification checklist
 
@@ -81,5 +81,5 @@ verified in the app:
 - The unified v0.6 workbench was checked in the running DSH desktop app for
   plugin metadata/icon, README fallback details, light zh UI, record-tab Host
   preflight, local output directory override and responsive source rules.
-  Real microphone capture, dark theme rendering and an English-locale visual
-  pass remain manual checks in DSH Desktop.
+  Real microphone capture, dark theme rendering and visual passes for the
+  six new languages remain manual checks in DSH Desktop.

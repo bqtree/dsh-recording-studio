@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CSS from './style.css';
-import { DICTS } from './i18n.js';
+import { DICTS, LOCALE_IDS, resolveLocale } from './i18n.js';
 import TimelineEditor from './TimelineEditor.jsx';
 import LibraryWorkspace from './LibraryWorkspace.jsx';
 import MultiTrackWorkspace from './MultiTrackWorkspace.jsx';
@@ -62,8 +62,9 @@ function ensureLocaleBound(ctx) {
   if (!service || typeof service.getLocale !== 'function') return;
   localeRef = service;
   if (typeof service.register === 'function') {
-    try { localeDisposers.push(service.register('recording-studio', 'zh', DICTS.zh)); } catch { /* optional locale */ }
-    try { localeDisposers.push(service.register('recording-studio', 'en', DICTS.en)); } catch { /* optional locale */ }
+    for (const id of LOCALE_IDS) {
+      try { localeDisposers.push(service.register('recording-studio', id, DICTS[id])); } catch { /* optional locale */ }
+    }
   }
   try {
     if (typeof service.subscribe === 'function') {
@@ -72,23 +73,29 @@ function ensureLocaleBound(ctx) {
   } catch { localeUnsubscribe = null; }
 }
 
-function activeLocale() {
+function readLocaleSnapshot() {
   try {
     ensureLocaleBound();
-    if (localeRef) {
-      const snap = localeRef.getLocale();
-      const id = snap && (snap.active || snap.id || snap.locale);
-      if (id) return String(id).toLowerCase();
-    }
-  } catch { /* fall through to the document language */ }
+    if (localeRef) return localeRef.getLocale();
+  } catch { /* fall through */ }
+  return null;
+}
+
+function activeLocale() {
+  const snap = readLocaleSnapshot();
+  const id = snap && (snap.active || snap.id || snap.locale);
+  if (id) return String(id).toLowerCase();
   const lang = (typeof document !== 'undefined' && document.documentElement && document.documentElement.lang)
     || (typeof navigator !== 'undefined' && navigator.language) || 'zh';
   return String(lang).toLowerCase();
 }
 
 function tr(key, params) {
-  const lang = activeLocale().startsWith('zh') ? 'zh' : 'en';
-  let out = (DICTS[lang] && DICTS[lang][key] != null) ? DICTS[lang][key] : (DICTS.zh[key] != null ? DICTS.zh[key] : key);
+  const snap = readLocaleSnapshot();
+  const lang = resolveLocale(activeLocale(), (snap && snap.locales) || []);
+  let out = DICTS[lang] && DICTS[lang][key] != null
+    ? DICTS[lang][key]
+    : (DICTS.en[key] != null ? DICTS.en[key] : (DICTS.zh[key] != null ? DICTS.zh[key] : key));
   if (params) {
     out = String(out).replace(/\{(\w+)\}/g, (match, name) => (params[name] != null ? String(params[name]) : match));
   }

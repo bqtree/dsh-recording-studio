@@ -40,7 +40,8 @@ src/client/engine.js         Effect graph, OfflineAudioContext render,
                              StudioEngine live playback, PCM capture worklet
 src/client/format.js         Pure display/format helpers
 src/client/history.js        Byte-bounded undo/redo stack helpers
-src/client/i18n.js           zh/en UI dictionaries
+src/client/i18n.js           dictionary aggregator + locale resolver
+src/client/locales/*.js      zh/en/ja/es/fr/de/ru/pt UI dictionaries
 src/client/error-text.js     Error-code -> dictionary key mapping
 src/client/style.css         Theme-token-only stylesheet
 locale/{zh,en}.json          Plugin metadata for DSH Plugin Manager
@@ -72,8 +73,9 @@ tests/integration/           Host API routes/drafts, asset library routes,
   resolved from the Harness browser module table. The timeline is rendered by
   the bundled `TimelineEditor` with native Canvas 2D; WaveSurfer is no longer a
   dependency.
-- Visible strings go through lazily-bound `ctx.locale` dictionaries (zh/en);
-  colours come from `--dsw-alias-*` tokens read at runtime for canvas use.
+- Visible strings go through lazily-bound `ctx.locale` dictionaries (all eight
+  DSH common languages); colours come from `--dsw-alias-*` tokens read at
+  runtime for canvas use.
 
 ## Unified workbench (v0.6.0)
 
@@ -97,7 +99,8 @@ tests/integration/           Host API routes/drafts, asset library routes,
 - **Theme/locale**: CSS uses only DSH `--dsw-alias-*` tokens (including the
   overlay surface for the import sheet); the icon is a self-contained SVG;
   visible copy, project defaults and known client/Host error codes follow the
-  DSH locale (zh/en, English fallback).
+  DSH locale (all eight dictionaries; region tags, language-pack fallback
+  chains, then English).
 
 ## Timeline editor (v0.3.0)
 

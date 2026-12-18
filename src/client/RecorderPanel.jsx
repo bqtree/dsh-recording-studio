@@ -8,6 +8,11 @@ import { errorMessage } from './error-text.js';
 
 const DRAFT_API = '/recording-studio/api/recording-draft';
 
+function fmtWallClock(ms) {
+  const d = new Date(ms);
+  return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
 async function draftRequest(path, options = {}) {
   const res = await fetch(`${DRAFT_API}${path}`, options);
   let data = null;
@@ -426,7 +431,7 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
       </div>
       <div className="rs-rec-meter" aria-hidden="true"><div className="rs-rec-meter-fill" ref={meterRef} /></div>
       {recording ? (
-        checkpointAt ? <div className="st-checkpoint-status" role="status">{text('multitrack.checkpointSaved', { time: new Date(checkpointAt).toLocaleTimeString() })}</div>
+        checkpointAt ? <div className="st-checkpoint-status" role="status">{text('multitrack.checkpointSaved', { time: fmtWallClock(checkpointAt) })}</div>
           : <div className="st-checkpoint-status" role="status">{text('multitrack.checkpointPending')}</div>
       ) : null}
       {checkpointError ? <div className="rs-notice rs-notice-info" role="status">{text('multitrack.checkpointFailed', { message: checkpointError })}</div> : null}

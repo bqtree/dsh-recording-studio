@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DICTS } from '../../src/client/i18n.js';
+import { DICTS, LOCALE_IDS } from '../../src/client/i18n.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (relative) => readFile(path.join(root, relative), 'utf8');
@@ -15,21 +15,20 @@ function literalKeys(source) {
   return keys;
 }
 
-test('multi-track and import-sheet translation keys exist in zh and en', async () => {
+test('multi-track and import-sheet translation keys exist in every supported language', async () => {
   const files = ['src/client/MultiTrackWorkspace.jsx', 'src/client/ImportSheet.jsx', 'src/client/MediaPanel.jsx', 'src/client/TuningPanel.jsx', 'src/client/RecorderPanel.jsx', 'src/client/WorkspaceTabs.jsx', 'src/client/index.jsx'];
   const keys = new Set();
   for (const file of files) for (const key of literalKeys(await read(file))) keys.add(key);
   for (const key of keys) {
     if (!/^(multitrack|workspace)\./.test(key) || key.includes('${')) continue;
-    assert.ok(DICTS.zh[key], `missing zh key: ${key}`);
-    assert.ok(DICTS.en[key], `missing en key: ${key}`);
+    for (const id of LOCALE_IDS) assert.ok(DICTS[id][key], `missing ${id} key: ${key}`);
   }
   for (const required of [
     'workspace.multitrack', 'multitrack.subtitle', 'multitrack.import.title',
     'multitrack.import.destNew', 'multitrack.import.destExisting', 'multitrack.import.splitChannels',
     'multitrack.import.startPlayhead', 'multitrack.addTrack', 'multitrack.exportSave',
   ]) {
-    assert.ok(DICTS.zh[required] && DICTS.en[required], `missing required key ${required}`);
+    for (const id of LOCALE_IDS) assert.ok(DICTS[id][required], `missing ${id} required key ${required}`);
   }
 });
 

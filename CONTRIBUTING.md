@@ -42,8 +42,11 @@ pages through DSH client HMR.
 - **Theme**: use `--dsw-alias-*` tokens only in `src/client/style.css`; no
   literal hex colours. Canvas colours are read from computed theme tokens at
   runtime.
-- **Locale**: add every user-facing string to both `DICTS.zh` and `DICTS.en`;
-  tests enforce key and `{placeholder}` parity.
+- **Locale**: add every user-facing string to all eight modules in
+  `src/client/locales/` (zh, en, ja, es, fr, de, ru, pt) and to any dynamic
+  key lists used by the UI; tests enforce key and `{placeholder}` parity
+  across all eight. New locale ids come from DSH's locale catalog; unknown
+  ids follow the catalog fallback chain and finally English.
 - **Pure logic first**: waveform/PCM editing, WAV encoding, loudness, history
   trimming, formatting and effect parameters live in dependency-free modules
   under `src/shared/` or `src/client/*.js` so they can be unit-tested in Node.
@@ -70,7 +73,7 @@ Automated tests cover pure logic, mocks and Host routes. Before a release,
 check in the real DSH desktop app:
 
 - plugins row enabled with the intended title, short description and icon in
-  both Chinese and English; sidebar "录音室" opens the unified panel;
+  all eight plugin-metadata locales; sidebar "录音室" opens the unified panel;
 - import audio into the left media bay, search/favourite/audition, drag a
   library item onto a lane and onto empty space;
 - batch "Import to timeline" into a new or existing track, split channels,
@@ -82,7 +85,9 @@ check in the real DSH desktop app:
 - recording preflight, microphone permission, a short take with the checkpoint
   timestamp, discard/recover a checkpoint, and (when hardware allows) device
   unplug auto-stop;
-- light and dark themes, zh/en switching, narrow-width stacking, and no
+- light and dark themes, language switching across the eight supported
+  languages (at least one CJK, one Cyrillic and one Latin-script locale
+  besides Chinese/English), narrow-width stacking, and no
   clipped controls in the import sheet.
 
 ## Sharing and publishing checklist

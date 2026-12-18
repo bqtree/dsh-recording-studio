@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DICTS } from '../../src/client/i18n.js';
+import { DICTS, LOCALE_IDS } from '../../src/client/i18n.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (relative) => readFile(path.join(root, relative), 'utf8');
@@ -14,7 +14,7 @@ function literalKeys(source) {
   return keys;
 }
 
-test('library UI translation keys exist in both zh and en dictionaries', async () => {
+test('library UI translation keys exist in every supported dictionary', async () => {
   const source = await read('src/client/LibraryWorkspace.jsx');
   const index = await read('src/client/index.jsx');
   const keys = new Set([...literalKeys(source), ...literalKeys(index)]);
@@ -26,11 +26,10 @@ test('library UI translation keys exist in both zh and en dictionaries', async (
   ];
   for (const key of [...keys, ...dynamic]) {
     if (!/^(library|workspace)\./.test(key)) continue;
-    assert.ok(DICTS.zh[key], `missing zh key: ${key}`);
-    assert.ok(DICTS.en[key], `missing en key: ${key}`);
+    for (const id of LOCALE_IDS) assert.ok(DICTS[id][key], `missing ${id} key: ${key}`);
   }
   for (const required of ['workspace.editor', 'workspace.library', 'library.importButton', 'library.addTitle', 'library.appendCurrent', 'library.trashHint']) {
-    assert.ok(DICTS.zh[required] && DICTS.en[required], `missing required translation ${required}`);
+    for (const id of LOCALE_IDS) assert.ok(DICTS[id][required], `missing ${id} required translation ${required}`);
   }
   assert.ok(keys.has('library.appendCurrent') || source.includes('appendCurrent'), 'timeline add actions should use dictionary keys');
 });
@@ -104,7 +103,7 @@ test('library and workspace styles define the new surfaces with theme tokens onl
 
 test('built client bundle includes the asset library workspace and current translation version', async () => {
   const bundle = await read('lib/client.js');
-  for (const marker of ['rs-lib-card', 'rs-lib-dropmask', 'library.appendCurrent', 'library.singleTrackHint', 'workspace.library', 'v0.6.0']) {
+  for (const marker of ['rs-lib-card', 'rs-lib-dropmask', 'library.appendCurrent', 'library.singleTrackHint', 'workspace.library', 'v0.7.0']) {
     assert.ok(bundle.includes(marker), `bundle missing ${marker}`);
   }
 });

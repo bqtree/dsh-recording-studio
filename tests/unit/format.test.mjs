@@ -37,5 +37,9 @@ test('defaultProjectName follows locale and timestamp deterministically', () => 
   const now = new Date(2026, 11, 17, 22, 9);
   assert.equal(defaultProjectName('zh-CN', now), '录音-20261217-2209');
   assert.equal(defaultProjectName('en-US', now), 'recording-20261217-2209');
+  assert.equal(defaultProjectName('ja-JP', now), '録音-20261217-2209');
+  assert.equal(defaultProjectName('pt-BR', now), 'gravação-20261217-2209');
+  assert.equal(defaultProjectName('ru-RU', now), 'запись-20261217-2209');
+  assert.equal(defaultProjectName('ko-KR', now), 'recording-20261217-2209');
   assert.equal(defaultProjectName(undefined, now), '录音-20261217-2209');
 });

@@ -30,8 +30,14 @@ export function fmtDate(ms) {
   }
 }
 
+const RECORDING_PREFIXES = {
+  zh: '录音', en: 'recording', ja: '録音', es: 'grabación',
+  fr: 'enregistrement', de: 'Aufnahme', ru: 'запись', pt: 'gravação',
+};
+
 export function defaultProjectName(locale = 'zh', now = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
   const stamp = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}`;
-  return `${String(locale || 'zh').toLowerCase().startsWith('zh') ? '录音' : 'recording'}-${stamp}`;
+  const base = String(locale || 'zh').toLowerCase().replace(/_/g, '-').split('-')[0];
+  return `${RECORDING_PREFIXES[base] || RECORDING_PREFIXES.en}-${stamp}`;
 }

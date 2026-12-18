@@ -3,20 +3,19 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DICTS } from '../../src/client/i18n.js';
+import { DICTS, LOCALE_IDS } from '../../src/client/i18n.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (relative) => readFile(path.join(root, relative), 'utf8');
 
-test('TimelineEditor translation keys all exist in zh and en dictionaries', async () => {
+test('TimelineEditor translation keys exist in every supported dictionary', async () => {
   const source = await read('src/client/TimelineEditor.jsx');
   const keys = new Set();
   for (const match of source.matchAll(/(?:tr|tRef\.current)\('([^']+)'/g)) keys.add(match[1]);
   for (const match of source.matchAll(/\btr\('([^']+)',\s*\{/g)) keys.add(match[1]);
   assert.ok(keys.size >= 15, `expected the timeline UI to use dictionary keys, found ${keys.size}`);
   for (const key of keys) {
-    assert.ok(DICTS.zh[key], `missing zh key: ${key}`);
-    assert.ok(DICTS.en[key], `missing en key: ${key}`);
+    for (const id of LOCALE_IDS) assert.ok(DICTS[id][key], `missing ${id} key: ${key}`);
   }
   for (const required of [
     'timeline.zoomIn', 'timeline.zoomOut', 'timeline.fit', 'timeline.zoomSelection',
