@@ -32,6 +32,9 @@ async function withApi(fn) {
 
 test('recording draft stores PCM checkpoint chunks and exposes them for recovery', async () => {
   await withApi(async ({ dir, call, jsonOf }) => {
+    const health = jsonOf(await call('GET', '/recording-studio/api/health'));
+    assert.equal(health.apiRevision, 2);
+    assert.ok(health.capabilities.includes('recording-draft-v1'));
     const none = jsonOf(await call('GET', '/recording-studio/api/recording-draft'));
     assert.equal(none.ok, true);
     assert.equal(none.draft, null);

@@ -110,6 +110,8 @@ test('RecorderPanel checkpoints chunks, handles recovery and stops on device los
     'checkpointTimer', 'onCheckpointChange', 'audioTrack.onended', 'deviceLost',
     '/start?', 'recoveryFound', 'recoveryHint', 'checkpointSaved',
     'state.capture.stop()', 'state.pendingPcm', 'state.pendingEncoded',
+    'hostState', 'checkHost', 'checkpointHostMissing', 'hostNotReady', 'retryHost',
+    "hostState !== 'ready'",
   ]) {
     assert.ok(recorder.includes(token), `RecorderPanel missing fault-tolerance token: ${token}`);
   }
@@ -117,6 +119,10 @@ test('RecorderPanel checkpoints chunks, handles recovery and stops on device los
   assert.match(recorder, /if \(!state\.capture\) \{[\s\S]*?state\.recorder\.start\(250\)/);
   assert.match(recorder, /await flushCheckpoint\(state\);[\s\S]*?await onRecordedFile\(file\)/);
   assert.match(recorder, /draftRequest\('', \{ method: 'DELETE' \}\)/);
+  // Host capability is checked before asking for mic access / starting a draft.
+  assert.match(recorder, /const checkHost = useCallback\(async \(\) => \{[\s\S]*?await draftRequest\(''\)/);
+  assert.match(recorder, /if \(hostState !== 'ready'\) \{[\s\S]*?checkHost\(\)[\s\S]*?return;/);
+  assert.match(recorder, /status === 404 \|\| status === 405[\s\S]*?setHostState\('missing'\)/);
   const engine = await read('src/client/engine.js');
   assert.match(engine, /export async function createPcmCapture\(ctx, \{ onChunk \} = \{\}\)/);
   assert.match(engine, /onChunk\(\{ channels: data\.channels, sampleRate: data\.sampleRate \|\| sampleRate \}\)/);

@@ -93,10 +93,29 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [checkpointAt, setCheckpointAt] = useState(0);
   const [checkpointError, setCheckpointError] = useState('');
+  const [hostState, setHostState] = useState('checking');
+  const [hostError, setHostError] = useState('');
   const stateRef = useRef(null);
   const meterRef = useRef(null);
   const startedAtRef = useRef(0);
   const mountedRef = useRef(true);
+
+  const checkHost = useCallback(async () => {
+    try {
+      const data = await draftRequest('');
+      if (!mountedRef.current) return false;
+      setHostState('ready');
+      setHostError('');
+      if (data.draft && Number(data.draft.bytes) > 0) setRecovery(data.draft);
+      return true;
+    } catch (err) {
+      if (!mountedRef.current) return false;
+      const status = Number(err && err.status);
+      setHostState(status === 404 || status === 405 ? 'missing' : 'error');
+      setHostError(String((err && err.message) || err));
+      return false;
+    }
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -110,12 +129,7 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
         setDeviceId((prev) => (prev && inputs.some((d) => d.deviceId === prev) ? prev : (inputs[0] ? inputs[0].deviceId : '')));
       } catch { /* labels may be hidden until permission */ }
     })();
-    (async () => {
-      try {
-        const data = await draftRequest('');
-        if (mountedRef.current && data.draft && Number(data.draft.bytes) > 0) setRecovery(data.draft);
-      } catch { /* no unfinished draft */ }
-    })();
+    checkHost();
     return () => {
       mountedRef.current = false;
       const state = stateRef.current;
@@ -127,7 +141,7 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
         try { state.ctx && state.ctx.close(); } catch { /* ignore */ }
       }
     };
-  }, []);
+  }, [checkHost]);
 
   const recoverDraft = useCallback(async () => {
     if (!recovery || recoveryBusy) return;
@@ -227,6 +241,10 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
 
   const start = useCallback(async () => {
     if (recording || busy || disabled || recovery) return;
+    if (hostState !== 'ready') {
+      const ok = await checkHost();
+      if (!ok) { setError(text('multitrack.checkpointHostMissing')); return; }
+    }
     setError('');
     setBusy(true);
     let stream = null;
@@ -299,6 +317,11 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
           channels: '0',
         }).toString()}`, { method: 'POST' });
       } catch (err) {
+        const status = Number(err && err.status);
+        if (status === 404 || status === 405) {
+          if (mountedRef.current) setHostState('missing');
+          throw new Error(text('multitrack.checkpointHostMissing'));
+        }
         throw new Error(`${text('multitrack.checkpointStartFailed')} ${String((err && err.message) || err)}`);
       }
       if (state.recorder) state.recorder.start(250);
@@ -352,7 +375,7 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
         setError(detail || text('micDenied'));
       }
     }
-  }, [deviceId, disabled, recording, busy, text, finish]);
+  }, [deviceId, disabled, recording, busy, text, finish, recovery, hostState, checkHost]);
 
   function stop(state) {
     if (!state || state.finished) return;
@@ -368,6 +391,19 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
 
   return (
     <div className="st-recorder-panel">
+      {hostState !== 'ready' && !recording ? (
+        <div className="st-recovery-banner" role="status">
+          <div className="st-recovery-title">{hostState === 'checking' ? text('multitrack.hostChecking') : text('multitrack.hostNotReady')}</div>
+          {hostState !== 'checking' ? (
+            <p className="rs-hint">{hostState === 'missing' ? text('multitrack.checkpointHostMissing') : text('multitrack.checkpointHostError', { message: hostError })}</p>
+          ) : null}
+          {hostState !== 'checking' ? (
+            <div className="st-recovery-actions">
+              <button type="button" className="rs-btn rs-btn-small" onClick={() => { setHostState('checking'); checkHost(); }}>{text('multitrack.retryHost')}</button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {recovery ? (
         <div className="st-recovery-banner" role="status">
           <div className="st-recovery-title">{text('multitrack.recoveryFound', { name: recovery.name || '录音', duration: fmtTime(recovery.durationSec || 0) })}</div>
@@ -379,7 +415,7 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
         </div>
       ) : null}
       <div className="st-record-row">
-        <button type="button" className={`rs-btn${recording ? ' rs-btn-record' : ' rs-btn-primary'}`} disabled={busy || recoveryBusy || (!!recovery && !recording) || (disabled && !recording)} onClick={() => (recording ? stop(stateRef.current) : start())}>
+        <button type="button" className={`rs-btn${recording ? ' rs-btn-record' : ' rs-btn-primary'}`} disabled={busy || recoveryBusy || hostState !== 'ready' || (!!recovery && !recording) || (disabled && !recording)} onClick={() => (recording ? stop(stateRef.current) : start())}>
           {recording ? `■ ${text('stopRecord')}` : `● ${text('startRecord')}`}
         </button>
         <span className="rs-rec-time">{Math.floor(elapsed / 60).toString().padStart(2, '0')}:{Math.floor(elapsed % 60).toString().padStart(2, '0')}</span>

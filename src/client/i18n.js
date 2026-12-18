@@ -301,6 +301,11 @@ export const DICTS = {
     'multitrack.checkpointSaved': '已自动保存到本机 {time}',
     'multitrack.checkpointFailed': '自动保存暂时失败，正在重试：{message}',
     'multitrack.deviceLost': '麦克风设备已断开，已自动停止并保存已录内容。',
+    'multitrack.hostChecking': '正在检查录音检查点服务…',
+    'multitrack.hostNotReady': '录音检查点服务未就绪',
+    'multitrack.checkpointHostMissing': '录音检查点接口未加载：宿主端录音室插件还是旧版本。请重启 DSH，或在插件里重新加载「录音室」后再开始录音。',
+    'multitrack.checkpointHostError': '录音检查点服务连接失败：{message}',
+    'multitrack.retryHost': '重新检查',
 
     'section.effects': '音效与调音',
     'enableEffects': '启用效果链',
@@ -670,6 +675,11 @@ export const DICTS = {
     'multitrack.checkpointSaved': 'Autosaved locally at {time}',
     'multitrack.checkpointFailed': 'Autosave failed temporarily; retrying: {message}',
     'multitrack.deviceLost': 'The microphone device disconnected. Recording stopped and the captured audio was saved.',
+    'multitrack.hostChecking': 'Checking recording checkpoint service…',
+    'multitrack.hostNotReady': 'Recording checkpoint service is not ready',
+    'multitrack.checkpointHostMissing': 'The recording checkpoint API is not loaded: the Host plugin is still an older version. Restart DSH or reload the Recording Studio plugin before recording.',
+    'multitrack.checkpointHostError': 'Could not reach the recording checkpoint service: {message}',
+    'multitrack.retryHost': 'Check again',
 
     'section.effects': 'Effects & tuning',
     'enableEffects': 'Enable effect chain',

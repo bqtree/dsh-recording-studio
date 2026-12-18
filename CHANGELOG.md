@@ -48,6 +48,19 @@ versioning for the DSH plugin package.
 - Pure `shared/recording-recovery.js` helpers (interleave/assemble/deinterleave
   float32 draft), new unit and Host integration tests; total tests 127.
 
+### Fixed (recorder host preflight / state)
+
+- Clicking "Start recording" against an older Host plugin produced a raw
+  `接口不存在` error after asking for microphone access. RecorderPanel now
+  preflights `GET /recording-draft` before any microphone request and keeps an
+  explicit `checking | ready | missing | error` host state; the Record button
+  stays disabled until the checkpoint service is ready, with a visible banner
+  and a "Check again" action. 404/405 are classified as a client/Host version
+  mismatch with restart/reload guidance. Host `/health` now advertises
+  `apiRevision: 2` and `capabilities: ['library-v1', 'recording-draft-v1']`.
+- Start failures clean up the acquired stream/AudioContext and reset busy
+  state; no orphan draft or mic prompt occurs when the Host route is missing.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added

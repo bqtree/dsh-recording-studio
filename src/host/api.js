@@ -403,6 +403,8 @@ export function createStudioApi({
           version,
           outputDir: resolvedDir,
           libraryDir: resolvedLibraryDir,
+          apiRevision: 2,
+          capabilities: ['library-v1', 'recording-draft-v1'],
           maxSaveBytes: MAX_SAVE_BYTES,
         });
       }
