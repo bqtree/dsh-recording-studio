@@ -156,8 +156,8 @@ test('zh and en dictionaries have identical keys, placeholders and preset labels
     assert.ok(DICTS.zh[`preset.${id}`], `missing zh preset label ${id}`);
     assert.ok(DICTS.en[`preset.${id}`], `missing en preset label ${id}`);
   }
-  assert.match(DICTS.zh['footer'], /v0\.2\.0/);
-  assert.match(DICTS.en['footer'], /v0\.2\.0/);
+  assert.match(DICTS.zh['footer'], /v0\.3\.0/);
+  assert.match(DICTS.en['footer'], /v0\.3\.0/);
 });
 
 test('client stylesheet uses DSH theme tokens and no literal hex colors', async () => {
@@ -165,7 +165,7 @@ test('client stylesheet uses DSH theme tokens and no literal hex colors', async 
   assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(css), 'literal hex color found in stylesheet');
   assert.match(css, /var\(--dsw-alias-bg-base\)/);
   assert.match(css, /var\(--dsw-alias-brand-primary\)/);
-  for (const file of ['index.jsx', 'engine.js', 'format.js', 'i18n.js', 'history.js']) {
+  for (const file of ['index.jsx', 'TimelineEditor.jsx', 'engine.js', 'format.js', 'i18n.js', 'history.js']) {
     const source = await readFile(path.join(root, 'src/client', file), 'utf8');
     assert.ok(!/@deepseek-ai\/dsh-client-ui-/.test(source), `${file} imports a Harness Client UI package`);
   }

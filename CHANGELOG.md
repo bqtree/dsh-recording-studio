@@ -4,6 +4,56 @@ All notable changes to this project are documented here. The project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic
 versioning for the DSH plugin package.
 
+## [0.3.0] - 2026-12-18
+
+### Added
+
+- **Zoomable Canvas timeline** replaces the fixed full-span WaveSurfer view:
+  shared time viewport, adaptive 1/2/5×10ⁿ time ruler, dBFS amplitude waveform
+  lane, custom horizontal scrollbar, muted overview strip with draggable
+  viewport rectangle and resize handles, and a playhead/selection/hover overlay.
+- **Zoom & navigation controls**: `−`/`+` buttons with log zoom slider, zoom
+  factor readout, fit-all, zoom-to-selection, `Ctrl/⌘+wheel` cursor-anchored
+  zoom, `Shift+wheel` horizontal pan, middle-button drag pan, click-to-seek,
+  overview click/drag/resize and playback follow with page-flip and a
+  "back to playhead" recovery action.
+- **Multi-axis readout**: optional momentary loudness lane computed with
+  K-weighting (400 ms window / 100 ms hop), LUFS scale and target line, shown
+  below the waveform lane on the same time axis.
+- **Precision editing UX**: draggable selection handles, adaptive keyboard
+  stepping (~1% of visible span, 1 ms–1 s), `Alt+arrow` 1 ms nudge (selection
+  preserved), Shift extension semantics for mouse-created selections, `Home`/
+  `End`, `+`/`-` zoom and `0` fit-all; hover time bubble.
+- **Shared pure modules**: `src/shared/timeline.js` (viewport math, ticks,
+  keyboard gesture state, layout, dB/LUFS mapping, scrollbar math) and
+  `src/shared/peaks.js` (multi-resolution min/max peak pyramid + viewport
+  queries).
+- **Tests**: new unit suites for timeline math, peak pyramid/query, momentary
+  loudness envelope and keyboard nudges; integration checks for timeline UI
+  wiring, dictionary keys, theme-token-only stylesheet, built bundle and removal
+  of WaveSurfer. Test count grows from 47 to 79.
+
+### Changed
+
+- Client editing surface is now `src/client/TimelineEditor.jsx`; `StudioPage`
+  is exported for tests/harnesses, and parent transport/trim/delete/undo/draft
+  behaviour is preserved.
+- Updated zh/en dictionaries with timeline labels and hints; version bumped to
+  0.3.0; `wavesurfer.js` removed from devDependencies and the bundle.
+- Design doc `docs/EDITOR-REDESIGN.md` is now partially implemented: M0 pure
+  geometry/peaks, M1 single-track viewport/ruler/overview/follow, and the first
+  auxiliary lane (LUFS) from M2.
+
+### Known limitations
+
+- Single audio track only in this release; editable volume automation,
+  spectrogram lane, multi-track mixing, track headers and draft v2 remain on
+  the roadmap.
+- Peak pyramid and loudness envelope are computed synchronously on the main
+  thread; long-audio chunked assets, worker computation and realtime recording
+  waveform rendering remain M4 work.
+- Touch pinch zoom and the mobile transport sheet are not implemented yet.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

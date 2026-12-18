@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-recording-studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "A lightweight ASMR solo recording, editing and effects studio inside DeepSeek Harness.",
@@ -62,7 +62,6 @@
     }
   },
   "devDependencies": {
-    "esbuild": "^0.25.0",
-    "wavesurfer.js": "^7.12.1"
+    "esbuild": "^0.25.0"
   }
 }

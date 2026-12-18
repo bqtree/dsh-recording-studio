@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import WaveSurfer from 'wavesurfer.js';
 import CSS from './style.css';
 import { DICTS } from './i18n.js';
+import TimelineEditor from './TimelineEditor.jsx';
 import {
   applyFadePcm,
   deleteRangePcm,
@@ -101,21 +101,6 @@ function useRuntimeRevision() {
   return rev;
 }
 
-function readWaveColors(el) {
-  const read = (name) => {
-    try {
-      const target = el || document.documentElement;
-      const value = getComputedStyle(target).getPropertyValue(name).trim();
-      return value || '';
-    } catch { return ''; }
-  };
-  return {
-    wave: read('--dsw-alias-border-l2') || 'GrayText',
-    progress: read('--dsw-alias-brand-primary') || 'Highlight',
-    cursor: read('--dsw-alias-label-primary') || 'CanvasText',
-  };
-}
-
 /* ------------------------------------------------------------------ *
  * Small presentational components
  * ------------------------------------------------------------------ */
@@ -169,7 +154,7 @@ function NavIcon(props) {
 /* ------------------------------------------------------------------ *
  * Studio page
  * ------------------------------------------------------------------ */
-function StudioPage() {
+export function StudioPage() {
   const runtimeRev = useRuntimeRevision();
   const mountedRef = useRef(true);
 
@@ -182,10 +167,10 @@ function StudioPage() {
   const [selection, setSelection] = useState(null);
   const selectionRef = useRef(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [waveLoading, setWaveLoading] = useState(false);
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
   const [projectName, setProjectName] = useState(() => defaultProjectName(activeLocale()));
+  const [projectEpoch, setProjectEpoch] = useState(0);
 
   const [params, setParams] = useState(() => paramsForPreset('asmr'));
   const paramsRef = useRef(params);
@@ -213,15 +198,11 @@ function StudioPage() {
   const [recSeconds, setRecSeconds] = useState(0);
 
   const containerRef = useRef(null);
-  const hostRef = useRef(null);
-  const overlayRef = useRef(null);
+  const timelineRef = useRef(null);
   const timeLabelRef = useRef(null);
   const meterRef = useRef(null);
-  const wsRef = useRef(null);
   const engineRef = useRef(null);
   const recRef = useRef(null);
-  const dragRef = useRef(null);
-  const kbdAnchorRef = useRef(null);
   const fileInputRef = useRef(null);
   const lastPosRef = useRef(0);
 
@@ -342,78 +323,6 @@ function StudioPage() {
     return () => { cancelled = true; clearTimeout(timer); };
   }, [pcm, projectName, isDirty]);
 
-  /* ------------------------------ waveform ------------------------------ */
-  useEffect(() => {
-    if (!hostRef.current) return undefined;
-    const colors = readWaveColors(containerRef.current);
-    const ws = WaveSurfer.create({
-      container: hostRef.current,
-      height: 150,
-      waveColor: colors.wave,
-      progressColor: colors.progress,
-      cursorColor: colors.cursor,
-      cursorWidth: 2,
-      barWidth: 2,
-      barGap: 1,
-      barRadius: 2,
-      normalize: true,
-      interact: false,
-      backend: 'WebAudio',
-      hideScrollbar: true,
-      autoScroll: false,
-    });
-    wsRef.current = ws;
-    ws.on('ready', () => {
-      setWaveLoading(false);
-      try { ws.setTime(0); } catch { /* ready may race with unmount */ }
-    });
-    ws.on('error', (error) => {
-      if (!mountedRef.current) return;
-      setWaveLoading(false);
-      setNotice({ kind: 'error', text: `${tr('decodeFailed')} ${(error && error.message) || ''}`.trim() });
-    });
-    return () => {
-      wsRef.current = null;
-      try { ws.destroy(); } catch { /* already gone */ }
-    };
-  }, []);
-
-  useEffect(() => {
-    const ws = wsRef.current;
-    if (!ws) return;
-    const colors = readWaveColors(containerRef.current);
-    try {
-      ws.setOptions({ waveColor: colors.wave, progressColor: colors.progress, cursorColor: colors.cursor });
-    } catch { /* theme refresh is best effort */ }
-  }, [runtimeRev]);
-
-  useEffect(() => {
-    const ws = wsRef.current;
-    if (!ws || !pcm) return undefined;
-    let cancelled = false;
-    setWaveLoading(true);
-    let blob;
-    try {
-      blob = new Blob([encodeWav16(pcm)], { type: 'audio/wav' });
-    } catch (error) {
-      setWaveLoading(false);
-      setNotice({ kind: 'error', text: `${tr('decodeFailed')} ${(error && error.message) || ''}`.trim() });
-      return undefined;
-    }
-    (async () => {
-      try {
-        await ws.loadBlob(blob);
-      } catch (error) {
-        if (!cancelled && mountedRef.current && !/abort/i.test(String((error && error.name) || '') + String((error && error.message) || ''))) {
-          setNotice({ kind: 'error', text: `${tr('decodeFailed')} ${(error && error.message) || ''}`.trim() });
-        }
-      } finally {
-        if (!cancelled && mountedRef.current) setWaveLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [pcm]);
-
   /* ------------------------------ playback ------------------------------ */
   const startPlayback = useCallback(async (from, to) => {
     const engine = engineRef.current;
@@ -425,7 +334,7 @@ function StudioPage() {
       const ok = await engine.play(from, to, {
         onStarted: () => { if (mountedRef.current) setIsPlaying(true); },
         onTime: (seconds) => {
-          try { wsRef.current?.setTime(seconds); } catch { /* WaveSurfer may be reloading */ }
+          try { timelineRef.current?.setTime(seconds); } catch { /* the timeline may be remounting */ }
           setClock(seconds);
         },
         onEnded: (seconds) => {
@@ -449,7 +358,7 @@ function StudioPage() {
     engineRef.current?.stop();
     lastPosRef.current = 0;
     if (mountedRef.current) setIsPlaying(false);
-    try { wsRef.current?.setTime(0); } catch { /* ignore */ }
+    try { timelineRef.current?.setTime(0); } catch { /* ignore */ }
     setClock(0);
   }, [setClock]);
 
@@ -461,7 +370,7 @@ function StudioPage() {
       const at = engine.pause();
       setIsPlaying(false);
       lastPosRef.current = at;
-      try { wsRef.current?.setTime(at); } catch { /* ignore */ }
+      try { timelineRef.current?.setTime(at); } catch { /* ignore */ }
       setClock(at);
       return;
     }
@@ -500,12 +409,12 @@ function StudioPage() {
     }
     engineRef.current?.stop();
     lastPosRef.current = 0;
-    kbdAnchorRef.current = null;
     pcmRef.current = next;
     setPcm(next);
+    if (clearHistory) setProjectEpoch((epoch) => epoch + 1);
     selectionRef.current = null;
     setSelection(null);
-    try { wsRef.current?.setTime(0); } catch { /* ignore */ }
+    try { timelineRef.current?.setTime(0); } catch { /* ignore */ }
     setClock(0);
     engineRef.current?.setPcm(next);
     engineRef.current?.setParams(paramsRef.current, effectsRef.current);
@@ -589,116 +498,28 @@ function StudioPage() {
     setNotice({ kind: result.peakDb > -0.1 ? 'info' : 'success', text });
   }, [applyPcm, lufsTarget]);
 
-  /* ------------------------------ waveform pointer ------------------------------ */
-  const timeFromPointer = useCallback((event) => {
-    const rect = overlayRef.current ? overlayRef.current.getBoundingClientRect() : null;
-    const current = pcmRef.current;
-    if (!rect || rect.width <= 0 || !current) return 0;
-    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-    return ratio * pcmDuration(current);
-  }, []);
-
-  const onOverlayDown = useCallback((event) => {
-    if (!pcmRef.current) return;
-    event.preventDefault();
-    try { overlayRef.current?.focus({ preventScroll: true }); } catch { /* focus is best effort */ }
-    try { if (overlayRef.current?.setPointerCapture) overlayRef.current.setPointerCapture(event.pointerId); } catch { /* optional */ }
-    const startT = timeFromPointer(event);
-    kbdAnchorRef.current = startT;
-    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startT, moved: false };
-  }, [timeFromPointer]);
-
-  const onOverlayMove = useCallback((event) => {
-    const drag = dragRef.current;
-    if (!drag || !pcmRef.current) return;
-    if (Math.abs(event.clientX - drag.startX) > 3) drag.moved = true;
-    if (!drag.moved) return;
-    const t = timeFromPointer(event);
-    if (Math.abs(t - drag.startT) < 0.005) return;
-    const sel = { start: Math.min(drag.startT, t), end: Math.max(drag.startT, t) };
+  /* ------------------------------ timeline callbacks ------------------------------ */
+  const handleSelectionChange = useCallback((sel) => {
     selectionRef.current = sel;
     setSelection(sel);
-  }, [timeFromPointer]);
+  }, []);
 
-  const onOverlayUp = useCallback((event) => {
-    const drag = dragRef.current;
-    dragRef.current = null;
-    try { if (overlayRef.current?.releasePointerCapture) overlayRef.current.releasePointerCapture(event.pointerId); } catch { /* optional */ }
-    if (!drag || !pcmRef.current) return;
-    const t = timeFromPointer(event);
-    if (!drag.moved) {
-      selectionRef.current = null;
-      setSelection(null);
-      if (engineRef.current?.isPlaying()) {
-        const at = engineRef.current.pause();
-        setIsPlaying(false);
-        lastPosRef.current = at;
-      }
-      try { wsRef.current?.setTime(t); } catch { /* ignore */ }
-      lastPosRef.current = t;
-      kbdAnchorRef.current = t;
-      setClock(t);
-      return;
+  // Clicking/stepping the timeline pauses playback at the requested time.
+  // The TimelineEditor paints its own playhead immediately; this keeps the
+  // parent transport, clock readout and engine in sync.
+  const handleTimelineSeek = useCallback((time) => {
+    const engine = engineRef.current;
+    if (engine && engine.isPlaying()) {
+      engine.pause();
+      if (mountedRef.current) setIsPlaying(false);
     }
-    const start = Math.min(drag.startT, t);
-    const end = Math.max(drag.startT, t);
-    if (end - start > 0.005) {
-      const sel = { start, end };
-      selectionRef.current = sel;
-      setSelection(sel);
-    } else {
-      selectionRef.current = null;
-      setSelection(null);
-    }
-  }, [setClock, timeFromPointer]);
-
-  const onOverlayCancel = useCallback(() => { dragRef.current = null; }, []);
-
-  const onOverlayKeyDown = useCallback((event) => {
-    const current = pcmRef.current;
-    if (!current) return;
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    event.preventDefault();
-    const duration = pcmDuration(current);
-    let pos = lastPosRef.current;
-    if (engineRef.current?.isPlaying()) {
-      pos = engineRef.current.pause();
-      lastPosRef.current = pos;
-      setIsPlaying(false);
-    }
-    if (event.key === 'Home') pos = 0;
-    else if (event.key === 'End') pos = duration;
-    else {
-      const step = event.shiftKey ? 1 : 0.1;
-      pos = Math.max(0, Math.min(duration, pos + (event.key === 'ArrowRight' ? step : -step)));
-    }
-    if (event.shiftKey) {
-      const anchor = kbdAnchorRef.current == null ? lastPosRef.current : kbdAnchorRef.current;
-      kbdAnchorRef.current = anchor;
-      const sel = { start: Math.min(anchor, pos), end: Math.max(anchor, pos) };
-      if (sel.end - sel.start > 0.001) {
-        selectionRef.current = sel;
-        setSelection(sel);
-      } else {
-        selectionRef.current = null;
-        setSelection(null);
-      }
-    } else {
-      kbdAnchorRef.current = pos;
-      if (selectionRef.current) {
-        selectionRef.current = null;
-        setSelection(null);
-      }
-    }
-    lastPosRef.current = pos;
-    try { wsRef.current?.setTime(pos); } catch { /* ignore */ }
-    setClock(pos);
+    lastPosRef.current = time;
+    setClock(time);
   }, [setClock]);
 
   const clearSelection = useCallback(() => {
     selectionRef.current = null;
     setSelection(null);
-    kbdAnchorRef.current = lastPosRef.current;
   }, []);
 
   /* ------------------------------ recording ------------------------------ */
@@ -1198,35 +1019,20 @@ function StudioPage() {
             <section className="rs-card rs-card-editor">
               <div className="rs-card-head">
                 <h2 className="rs-card-title"><span className="rs-card-num">02</span>{tr('section.editor')}</h2>
-                <span className="rs-card-meta">{metrics ? `${metrics.sampleRate} Hz · ${tr('peak')} ${peakText}` : (waveLoading ? '…' : '')}</span>
+                <span className="rs-card-meta">{metrics ? `${metrics.sampleRate} Hz · ${metrics.channels === 2 ? 'Stereo' : `×${metrics.channels}`} · ${tr('peak')} ${peakText}` : ''}</span>
               </div>
-              <div className="rs-wave-shell">
-                <div className="rs-wave-box">
-                  <div className="rs-wave-host" ref={hostRef} />
-                  {selection && metrics && metrics.duration > 0 ? (
-                    <div
-                      className="rs-wave-selection"
-                      style={{
-                        left: `${(selection.start / metrics.duration) * 100}%`,
-                        width: `${((selection.end - selection.start) / metrics.duration) * 100}%`,
-                      }}
-                    />
-                  ) : null}
-                  <div
-                    ref={overlayRef}
-                    className={`rs-wave-overlay${pcm ? '' : ' disabled'}`}
-                    tabIndex={pcm ? 0 : -1}
-                    role="group"
-                    aria-label={tr('editKeyboardHint')}
-                    onPointerDown={onOverlayDown}
-                    onPointerMove={onOverlayMove}
-                    onPointerUp={onOverlayUp}
-                    onPointerCancel={onOverlayCancel}
-                    onKeyDown={onOverlayKeyDown}
-                  />
-                  {!pcm ? <div className="rs-wave-empty">{tr('emptyWave')}</div> : null}
-                </div>
-              </div>
+              <TimelineEditor
+                pcm={pcm}
+                selection={selection}
+                onSelectionChange={handleSelectionChange}
+                onUserSeek={handleTimelineSeek}
+                isPlaying={isPlaying}
+                viewResetKey={projectEpoch}
+                runtimeRev={runtimeRev}
+                lufsTarget={Number(lufsTarget) || DEFAULT_LUFS_TARGET}
+                apiRef={timelineRef}
+                t={tr}
+              />
 
               <div className="rs-meta-row">
                 <span>{tr('current')} <strong ref={timeLabelRef}>00:00.0</strong> / {metrics ? fmtTime(metrics.duration) : '00:00.0'}</span>
