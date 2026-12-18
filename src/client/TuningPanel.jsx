@@ -18,6 +18,7 @@ const pct = (value) => `${Math.round(Number(value) * 100)}%`;
 /** Right-panel tuning controls; edits the active master ASMR chain. */
 export default function TuningPanel({
   t, params, effectsOn, presetId, lufsTarget, disabled, onParamChange, onPresetChange, onToggleEffects, onLufsChange, onResetEffects,
+  playing = false, playDisabled = false, onTogglePlay,
 }) {
   const text = typeof t === 'function' ? t : (key) => key;
   const off = disabled || !effectsOn;
@@ -25,7 +26,12 @@ export default function TuningPanel({
     <div className="st-tuning-panel">
       <div className="st-tuning-head">
         <label className="rs-check-row"><span>{text('enableEffects')}</span><input type="checkbox" checked={effectsOn} disabled={disabled} onChange={(event) => onToggleEffects(event.target.checked)} /></label>
-        <button type="button" className="rs-btn rs-btn-ghost rs-btn-small" disabled={disabled} onClick={onResetEffects}>{text('resetEffects')}</button>
+        <div className="st-tuning-actions">
+          {onTogglePlay ? (
+            <button type="button" className="rs-btn rs-btn-small" disabled={playDisabled} onClick={onTogglePlay}>{playing ? text('pause') : text('play')}</button>
+          ) : null}
+          <button type="button" className="rs-btn rs-btn-ghost rs-btn-small" disabled={disabled} onClick={onResetEffects}>{text('resetEffects')}</button>
+        </div>
       </div>
       <div className="rs-preset-row">
         <span className="rs-device-label">{text('preset')}</span>

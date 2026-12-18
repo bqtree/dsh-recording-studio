@@ -147,9 +147,9 @@ function NavIcon(props) {
     <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'currentColor' }} aria-hidden="true">
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <rect x="8.5" y="2.5" width="7" height="12" rx="3.5" />
+        <path d="M10.4 6.2v3.2M13.6 6.2v3.2" strokeWidth="1.5" />
         <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
         <path d="M12 18v3.5M8.5 21.5h7" />
-        <path d="M3.5 7.5v3M20.5 7.5v3" />
       </svg>
     </span>
   );

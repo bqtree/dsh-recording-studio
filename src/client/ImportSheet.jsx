@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { patchAsset, uploadLibraryFile } from './library-client.js';
 import { inferRoleFromName } from '../shared/library-model.js';
 import { fmtTime } from './format.js';
+import { errorMessage } from './error-text.js';
 
 let rowCounter = 0;
 function nextRowKey() { rowCounter += 1; return `row-${Date.now()}-${rowCounter}`; }
@@ -75,11 +76,11 @@ export default function ImportSheet({ t, existingTracks = [], playheadSec = 0, o
         }
         if (mountedRef.current) updateRow(entry.key, { status: 'done', asset });
       } catch (err) {
-        if (mountedRef.current) updateRow(entry.key, { status: 'error', error: String((err && err.message) || err) });
+        if (mountedRef.current) updateRow(entry.key, { status: 'error', error: errorMessage(err, text) });
       }
     }
     if (mountedRef.current) setBusyFiles(false);
-  }, [updateRow]);
+  }, [updateRow, text]);
 
   const onFileInput = useCallback((event) => {
     const files = Array.from(event.target.files || []);
@@ -121,7 +122,7 @@ export default function ImportSheet({ t, existingTracks = [], playheadSec = 0, o
       });
       if (mountedRef.current) onClose();
     } catch (err) {
-      if (mountedRef.current) setError(String((err && err.message) || err));
+      if (mountedRef.current) setError(errorMessage(err, text));
     } finally {
       if (mountedRef.current) setBusyImport(false);
     }

@@ -1,10 +1,11 @@
 # Architecture
 
 `@local/dsh-recording-studio` is a local-first DeepSeek Harness bundle with a
-small Host half and a browser Client half. It records or imports one audio
-stream, edits it destructively with undo/redo, runs it through a Web Audio
-effect chain, and writes a WAV to a configured local directory. Multi-track
-mixing is intentionally out of scope for the solo ASMR edition.
+small Host half and a browser Client half. The active v0.6 workbench is a
+single studio screen: local media library on the left, a clip-based
+multitrack timeline in the centre, and Properties/Record tabs on the right.
+The old single-track editor and full library workspace are kept in the source
+for now but are not mounted by the unified page.
 
 ## Repository layout
 
@@ -40,9 +41,10 @@ src/client/engine.js         Effect graph, OfflineAudioContext render,
 src/client/format.js         Pure display/format helpers
 src/client/history.js        Byte-bounded undo/redo stack helpers
 src/client/i18n.js           zh/en UI dictionaries
+src/client/error-text.js     Error-code -> dictionary key mapping
 src/client/style.css         Theme-token-only stylesheet
 locale/{zh,en}.json          Plugin metadata for DSH Plugin Manager
-docs/                        Detail page, ASMR recipes, architecture, testing
+docs/                        ASMR recipes, architecture, testing and design notes
 scripts/build-client.mjs     esbuild client bundler + module-loader wrapper
 lib/client.js                Committed generated Client bundle
 tests/unit/                  Pure logic, worklet, presets, mocked audio engine
@@ -54,14 +56,17 @@ tests/integration/           Host API routes/drafts, asset library routes,
 ## DSH integration
 
 - `cordis.patch.yml` inserts row `recording-studio` named
-  `@local/dsh-recording-studio`; `config.outputDir` defaults to
-  `F:\asmr\recordings` in this workspace.
+  `@local/dsh-recording-studio` without a machine-specific config. Host
+  `index.js` defaults `outputDir` to `$DSH_HOME/recording-studio`
+  (`~/.dsh/recording-studio` when `DSH_HOME` is unset); a profile-level
+  override can point at another folder.
 - Host `index.js` injects `webServer` and registers an authenticated prefix
   route `/recording-studio` with `src/host/api.js`.
 - Client `apply()` registers `sidebar.panellist` (id `recording-studio`, order
   35, localized label) and the matching `main` keyed slot. Selecting the
-  sidebar entry renders `StudioPage`, which toggles between the `剪辑`
-  editor and the `素材库` library workspace via topbar tabs.
+  sidebar entry renders `StudioPage`. Its visible branch is solely
+  `MultiTrackWorkspace` (MediaPanel + timeline + MultiTrack inspector/Record
+  + TuningPanel); old workspace tabs are no longer mounted.
 - The client module is generated as:
   `window.__ModuleLoader__.load({ id, factory(require) { ... } })`. `react` is
   resolved from the Harness browser module table. The timeline is rendered by
@@ -69,6 +74,30 @@ tests/integration/           Host API routes/drafts, asset library routes,
   dependency.
 - Visible strings go through lazily-bound `ctx.locale` dictionaries (zh/en);
   colours come from `--dsw-alias-*` tokens read at runtime for canvas use.
+
+## Unified workbench (v0.6.0)
+
+- **State**: `MultiTrackWorkspace` owns the project object in React memory,
+  calls pure helpers from `src/shared/project-model.js`, and loads asset PCM
+  lazily into a shared decode cache. Playback mixes with `mixProjectToPcm`
+  then runs the master Web Audio chain; export mixes again, renders the same
+  chain offline, aligns to the chosen LUFS target and encodes 24-bit WAV.
+  Project arrangement is not persisted yet; only library assets and recording
+  checkpoints survive a reload.
+- **Media bay**: `MediaPanel.jsx` imports into the Host asset library, searches
+  by name/role/tags/notes, toggles favourite, auditions with Web Audio and
+  publishes drag data (`application/x-rs-asset`) for the timeline.
+- **Timeline**: clips reference assets and carry start, source-in, duration,
+  gain and channel. Tracks carry name, role, mute, solo, gain, pan and
+  exportEnabled. Horizontal drag snaps to 0.05 s; other edits happen in the
+  inspector. There is no multitrack undo stack or cross-track drag yet.
+- **Record**: `RecorderPanel.jsx` preflights the checkpoint API, captures via
+  AudioWorklet or MediaRecorder, appends checkpoints roughly once per second
+  and offers recovery from `<outputDir>/.recording-draft/`.
+- **Theme/locale**: CSS uses only DSH `--dsw-alias-*` tokens (including the
+  overlay surface for the import sheet); the icon is a self-contained SVG;
+  visible copy, project defaults and known client/Host error codes follow the
+  DSH locale (zh/en, English fallback).
 
 ## Timeline editor (v0.3.0)
 
@@ -109,7 +138,7 @@ tests/integration/           Host API routes/drafts, asset library routes,
   viewport while keeping zoom. Keyboard gestures are pure
   `nudgeTimeState()` in `timeline.js`.
 
-## Asset library (v0.4.0)
+## Asset library (v0.4.0 storage; full workspace retained, not mounted)
 
 - **Storage** (`src/host/library.js`): `libraryDir` defaults to
   `<outputDir>/library`. Originals live at `blobs/<sha256>.<ext>` and are
@@ -137,8 +166,8 @@ tests/integration/           Host API routes/drafts, asset library routes,
   deletion requires the asset to be in trash and removes the index entry, then
   unlinks the blob when no other asset references the same hash/ext. An
   optional `usageProvider` callback (Map or object assetId→count) feeds
-  `usageCount`, filtering (`used=true`) and the 409 guard; multi-track project
-  wiring will supply it in 0.5.0.
+  `usageCount`, filtering (`used=true`) and the 409 guard; the unified
+  workbench does not wire project usage into it yet.
 - **Audio route**: serves raw bytes with the stored MIME, ETag (`"<sha256>"`),
   `accept-ranges: bytes`; supports closed/open/suffix byte ranges and returns
   416 with `content-range: bytes */N` for invalid ranges. Deleted assets
@@ -148,9 +177,9 @@ tests/integration/           Host API routes/drafts, asset library routes,
   draws waveform thumbnails as SVG from `analysis.thumbPeaks`, previews via
   the shared AudioContext (one preview at a time, stopped on unmount), and
   queues tag patches so rapid Enter presses cannot overwrite each other.
-  `StudioPage` adds a workspace tab bar and the `addLibraryAssetToTimeline`
-  transaction (fetch original → decode → `concatPcm` for append or replace →
-  existing `applyPcm` undo/draft path).
+  The earlier `StudioPage` workspace tab bar and
+  `addLibraryAssetToTimeline` transaction are kept in the legacy branch only;
+  the unified page uses `MediaPanel` plus `MultiTrackWorkspace`.
 
 ## Host HTTP surface
 
@@ -159,7 +188,7 @@ All routes are same-origin JSON/raw-binary endpoints beneath
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | Version, output directory, save cap |
+| GET | `/health` | Version, output/library directories, API revision and capabilities |
 | GET | `/recordings` | Recent `.wav` exports (newest first, max 100) |
 | POST | `/save?name=` | Raw WAV body -> atomic unique save |
 | GET | `/file?name=` | Read back a saved WAV |
@@ -176,6 +205,10 @@ All routes are same-origin JSON/raw-binary endpoints beneath
 | POST | `/library/assets/:id/restore` | Restore from trash (rename if the display name was reused) |
 | GET / DELETE | `/library/trash` | Deleted assets list / empty trash (referenced entries skipped) |
 | GET | `/library/tags`, `/library/stats` | Tag counts and library totals |
+| POST | `/recording-draft/start` | Create a recording checkpoint under `.recording-draft/` |
+| POST | `/recording-draft/chunk` | Append a PCM/encoded chunk and update metadata |
+| GET / DELETE | `/recording-draft` | Read metadata / discard the checkpoint |
+| GET | `/recording-draft/file` | Read checkpoint bytes for recovery |
 
 `safeName` strips path separators/illegal characters, enforces `.wav`, and
 falls back to a timestamped name. Saves use a unique suffix ` (2)`, ` (3)`… and

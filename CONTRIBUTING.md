@@ -24,7 +24,7 @@ differs.
 To link the plugin into a local DSH desktop profile:
 
 ```powershell
-dsh plugin --profile desktop add "F:\asmr\dsh-recording-studio"
+dsh plugin --profile desktop add "<path-to-this-repo>"
 ```
 
 or install the package directory from the DSH Plugins page. After a rebuild,
@@ -60,7 +60,7 @@ pages through DSH client HMR.
 1. `npm run check` passes locally.
 2. New behaviour has tests; bug fixes include a regression test.
 3. `CHANGELOG.md` has an entry under the next version for user-visible changes.
-4. Update `README.md` / `docs/DETAIL.md` / `docs/ASMR-RECIPES.md` if user-facing
+4. Update `README.md` / `CHANGELOG.md` / `docs/ASMR-RECIPES.md` if user-facing
    behaviour, limits or presets changed.
 5. Do not commit `node_modules/`, logs, personal recordings or API keys.
 
@@ -69,11 +69,39 @@ pages through DSH client HMR.
 Automated tests cover pure logic, mocks and Host routes. Before a release,
 check in the real DSH desktop app:
 
-- plugins row enabled, sidebar "录音室" opens the panel;
-- import a WAV, drag and keyboard selection, trim/delete/undo/redo;
-- play/pause with live effect adjustment;
-- LUFS normalize, 24-bit export, file appears under recent takes;
-- draft banner appears after leaving/reopening the panel, restore and export
-  clears it;
-- microphone permission prompt, recording, and capture-path hint;
-- light and dark themes at desktop and narrow widths.
+- plugins row enabled with the intended title, short description and icon in
+  both Chinese and English; sidebar "录音室" opens the unified panel;
+- import audio into the left media bay, search/favourite/audition, drag a
+  library item onto a lane and onto empty space;
+- batch "Import to timeline" into a new or existing track, split channels,
+  drag clips, edit start/duration/source-in/gain/track in Properties, split at
+  the playhead and delete, use M/S, track gain/pan and export inclusion;
+- play, adjust master tuning while playing, download a WAV and save a WAV to
+  the configured folder; confirm the project arrangement is understood to be
+  in-memory only;
+- recording preflight, microphone permission, a short take with the checkpoint
+  timestamp, discard/recover a checkpoint, and (when hardware allows) device
+  unplug auto-stop;
+- light and dark themes, zh/en switching, narrow-width stacking, and no
+  clipped controls in the import sheet.
+
+## Sharing and publishing checklist
+
+The repository currently uses the placeholder package name
+`@local/dsh-recording-studio` and `"private": true` so it can be linked into a
+local DSH profile. Before publishing to npm or sharing under your own scope:
+
+1. Rename the package in `package.json`, `cordis.patch.yml`,
+   `scripts/build-client.mjs`, `package-lock.json`, tests and docs; remove
+   `"private": true`. The built client module id and the patch row's `name`
+   must match the new package name.
+2. Run `npm ci`, `npm run check`, then `npm pack --dry-run` and confirm the
+   tarball contains `lib/client.js`, `src/host`, `src/shared`,
+   `cordis.patch.yml`, `locale`, `icon.svg`, `README.md`, `CHANGELOG.md` and
+   `LICENSE`. `src/client` is development-only because it is bundled into
+   `lib/client.js`.
+3. Keep `cordis.patch.yml` free of personal `outputDir`/`libraryDir` values.
+   Users override those in their own DSH profile patch.
+4. Test a clean install from the shared artifact in a fresh DSH profile, or at
+   least from a copied directory outside the development checkout, before
+   announcing the package.

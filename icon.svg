@@ -1,6 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
-  <rect x="14" y="4" width="8" height="15" rx="4" fill="#58617a"/>
-  <path d="M9.5 16.5a8.5 8.5 0 0 0 17 0" fill="none" stroke="#58617a" stroke-width="2.4" stroke-linecap="round"/>
-  <path d="M18 25v5M13.5 30h9" fill="none" stroke="#58617a" stroke-width="2.4" stroke-linecap="round"/>
-  <path d="M7 13.5v5M29 13.5v5" fill="none" stroke="#b8775f" stroke-width="2.4" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="rs-mic-ink" x1="10" y1="6" x2="26" y2="31" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6D8BFF"/>
+      <stop offset="1" stop-color="#7B5CE6"/>
+    </linearGradient>
+  </defs>
+  <rect x="13" y="4.5" width="10" height="17.5" rx="5" fill="url(#rs-mic-ink)"/>
+  <path d="M15.75 9.2v6.4M18 7.6v10M20.25 9.2v6.4" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M9.25 17.5a8.75 8.75 0 0 0 17.5 0" stroke="url(#rs-mic-ink)" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M18 26.25v4.75M13.75 31h8.5" stroke="url(#rs-mic-ink)" stroke-width="2.4" stroke-linecap="round"/>
 </svg>

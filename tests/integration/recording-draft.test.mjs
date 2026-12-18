@@ -40,8 +40,10 @@ test('recording draft stores PCM checkpoint chunks and exposes them for recovery
     assert.equal(none.draft, null);
     const missing = await call('GET', '/recording-studio/api/recording-draft/file');
     assert.equal(missing.statusCode, 404);
+    assert.equal(jsonOf(missing).code, 'NO_RECOVERABLE_RECORDING_DRAFT');
     const noStart = await call('POST', '/recording-studio/api/recording-draft/chunk?channels=2&sampleRate=10', Buffer.alloc(16));
     assert.equal(noStart.statusCode, 409);
+    assert.equal(jsonOf(noStart).code, 'NO_ACTIVE_RECORDING_DRAFT');
 
     const started = jsonOf(await call('POST', '/recording-studio/api/recording-draft/start?name=%E8%BF%91%E8%80%B3%E5%BD%95%E9%9F%B3&format=pcm-f32&mime=audio%2Fwav&sampleRate=10&channels=0'));
     assert.equal(started.ok, true);
@@ -75,12 +77,16 @@ test('recording draft stores PCM checkpoint chunks and exposes them for recovery
     // Validation: wrong channel count, wrong sample rate and misaligned PCM bytes leave the draft intact.
     const wrongChannels = await call('POST', '/recording-studio/api/recording-draft/chunk?channels=1&sampleRate=10', Buffer.alloc(4));
     assert.equal(wrongChannels.statusCode, 400);
+    assert.equal(jsonOf(wrongChannels).code, 'RECORDING_CHANNELS_MISMATCH');
     const wrongRate = await call('POST', '/recording-studio/api/recording-draft/chunk?channels=2&sampleRate=20', Buffer.alloc(8));
     assert.equal(wrongRate.statusCode, 400);
+    assert.equal(jsonOf(wrongRate).code, 'RECORDING_RATE_MISMATCH');
     const misaligned = await call('POST', '/recording-studio/api/recording-draft/chunk?channels=2&sampleRate=10', Buffer.alloc(6));
     assert.equal(misaligned.statusCode, 400);
+    assert.equal(jsonOf(misaligned).code, 'INVALID_RECORDING_DRAFT');
     const empty = await call('POST', '/recording-studio/api/recording-draft/chunk?channels=2&sampleRate=10', Buffer.alloc(0));
     assert.equal(empty.statusCode, 400);
+    assert.equal(jsonOf(empty).code, 'EMPTY_RECORDING_CHUNK');
     assert.equal(jsonOf(await call('GET', '/recording-studio/api/recording-draft')).draft.frames, 3);
     // Clear removes both meta and data.
     const cleared = jsonOf(await call('DELETE', '/recording-studio/api/recording-draft'));

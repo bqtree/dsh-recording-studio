@@ -27,11 +27,10 @@ import WaveThumb from './WaveThumb.jsx';
 import MediaPanel from './MediaPanel.jsx';
 import TuningPanel from './TuningPanel.jsx';
 import RecorderPanel from './RecorderPanel.jsx';
-import { inferRoleFromName } from '../shared/library-model.js';
+import { errorMessage } from './error-text.js';
 
 const API_BASE = '/recording-studio/api';
 const ROLES = ['voice', 'ambience', 'music', 'sfx', 'reference'];
-const DEFAULT_PROJECT_NAME = '未命名多轨工程';
 
 /**
  * Multi-track assembly workspace. Composed of small pieces (track headers,
@@ -45,9 +44,11 @@ export default function MultiTrackWorkspace({
   presetId = 'asmr', onParamChange, onPresetChange, onToggleEffects, onResetEffects, onLufsChange,
 }) {
   const text = typeof t === 'function' ? t : (key) => key;
-  const [project, setProject] = useState(() => createProject({ name: DEFAULT_PROJECT_NAME, sampleRate: 48000 }));
+  const defaultProjectName = text('multitrack.projectName');
+  const [project, setProject] = useState(() => createProject({ name: defaultProjectName, sampleRate: 48000 }));
   const projectRef = useRef(project);
   projectRef.current = project;
+  const defaultNameRef = useRef(defaultProjectName);
   const [assetMeta, setAssetMeta] = useState({});
   const assetMetaRef = useRef(assetMeta);
   assetMetaRef.current = assetMeta;
@@ -92,6 +93,19 @@ export default function MultiTrackWorkspace({
       engineRef.current = null;
     };
   }, []);
+
+  // Keep an untouched project title in step with the DSH language setting.
+  useEffect(() => {
+    const previousDefault = defaultNameRef.current;
+    if (previousDefault === defaultProjectName) return;
+    defaultNameRef.current = defaultProjectName;
+    setProject((current) => {
+      if (current.name && current.name !== previousDefault) return current;
+      const next = { ...current, name: defaultProjectName };
+      projectRef.current = next;
+      return next;
+    });
+  }, [defaultProjectName]);
 
   useEffect(() => {
     let alive = true;
@@ -251,7 +265,7 @@ export default function MultiTrackWorkspace({
       });
       if (!ok) { playingRef.current = false; setPlaying(false); }
     } catch (err) {
-      setNotice({ kind: 'error', text: text('multitrack.playFailed', { message: String((err && err.message) || err) }) });
+      setNotice({ kind: 'error', text: text('multitrack.playFailed', { message: errorMessage(err, text) }) });
       playingRef.current = false;
       setPlaying(false);
     } finally {
@@ -282,7 +296,7 @@ export default function MultiTrackWorkspace({
       let processed = await renderProcessedPcm(mix, paramsRef.current, effectsRef.current);
       processed = alignExportLoudness(processed, Number(lufsRef.current) || DEFAULT_LUFS_TARGET);
       const wav = encodeWav(processed, 24);
-      const name = (current.name || '').trim() || '多轨混音';
+      const name = (current.name || '').trim() || text('multitrack.mixName');
       if (saveToDisk) {
         setBusy('save');
         const res = await fetch(`${API_BASE}/save?name=${encodeURIComponent(name)}`, {
@@ -306,7 +320,7 @@ export default function MultiTrackWorkspace({
         setNotice({ kind: 'success', text: text('multitrack.exportDownloaded') });
       }
     } catch (err) {
-      setNotice({ kind: 'error', text: text('multitrack.exportFailed', { message: String((err && err.message) || err) }) });
+      setNotice({ kind: 'error', text: text('multitrack.exportFailed', { message: errorMessage(err, text) }) });
     } finally {
       if (mountedRef.current) setBusy(null);
     }
@@ -446,7 +460,7 @@ export default function MultiTrackWorkspace({
     }
     const clip = createClip({
       assetId: asset.id, startSec: Math.max(0, Number(startSec) || 0), inSec: 0,
-      durationSec: asset.durationSec || 0.01, channel: 'source', name: asset.name || '素材',
+      durationSec: asset.durationSec || 0.01, channel: 'source', name: asset.name || text('multitrack.assetFallback'),
     });
     next = addClip(next, clip, { trackId: targetId });
     next = setActiveTrack(next, targetId);
@@ -503,19 +517,27 @@ export default function MultiTrackWorkspace({
 
   const handleMediaImported = useCallback((asset) => { mergeAsset(asset); }, [mergeAsset]);
 
+  const addAssetToTimeline = useCallback((asset) => {
+    if (!asset) return;
+    placeAsset(asset, null, playheadRef.current);
+    setNotice({
+      kind: 'success',
+      text: text('multitrack.addedToTimeline', { name: asset.name || text('multitrack.assetFallback') }),
+    });
+  }, [placeAsset, text]);
+
   const handleRecordedFile = useCallback(async (file) => {
     try {
       const result = await uploadLibraryFile(file);
       let asset = result.asset;
       if (asset && !asset.role) {
-        const inferred = inferRoleFromName('人声 ' + asset.name);
-        try { asset = await patchAsset(asset.id, { role: inferred || 'voice' }); } catch { /* optional */ }
+        try { asset = await patchAsset(asset.id, { role: 'voice' }); } catch { /* optional */ }
       }
       mergeAsset(asset);
       placeAsset(asset, null, playheadRef.current);
       setNotice({ kind: 'success', text: text('multitrack.recorded', { name: asset.name }) });
     } catch (err) {
-      setNotice({ kind: 'error', text: text('library.importFailed', { detail: String((err && err.message) || err) }) });
+      setNotice({ kind: 'error', text: text('library.importFailed', { detail: errorMessage(err, text) }) });
     }
   }, [mergeAsset, placeAsset, text]);
 
@@ -540,7 +562,7 @@ export default function MultiTrackWorkspace({
       for (const asset of assets) {
         const clip = createClip({
           assetId: asset.id, startSec: plan.startSec || 0, inSec: 0,
-          durationSec: asset.durationSec || 0.01, channel: 'source', name: asset.name || '素材',
+          durationSec: asset.durationSec || 0.01, channel: 'source', name: asset.name || text('multitrack.assetFallback'),
         });
         next = addClip(next, clip, { trackId: targetTrack.id });
         lastClipId = clip.id;
@@ -553,14 +575,15 @@ export default function MultiTrackWorkspace({
           const suffix = channelCount > 1
             ? ` · ${channelCount === 2 ? (channelIndex === 0 ? 'L' : 'R') : String(channelIndex + 1)}`
             : '';
-          const track = createTrack({ name: `${asset.name || '素材'}${suffix}`, role: asset.role || null });
+          const assetLabel = asset.name || text('multitrack.assetFallback');
+          const track = createTrack({ name: `${assetLabel}${suffix}`, role: asset.role || null });
           next = addTrack(next, track);
           addedTracks += 1;
           const clip = createClip({
             assetId: asset.id, startSec: plan.startSec || 0, inSec: 0,
             durationSec: asset.durationSec || 0.01,
             channel: channelCount > 1 ? channelIndex : 'source',
-            name: `${asset.name || '素材'}${suffix}`,
+            name: `${assetLabel}${suffix}`,
           });
           next = addClip(next, clip, { trackId: track.id });
           lastClipId = clip.id;
@@ -569,13 +592,13 @@ export default function MultiTrackWorkspace({
       }
     }
     if (lastTrackId) next = setActiveTrack(next, lastTrackId);
-    if ((!next.name || next.name === DEFAULT_PROJECT_NAME) && assets[0] && assets[0].name) next = { ...next, name: assets[0].name };
+    if ((!next.name || next.name === defaultProjectName) && assets[0] && assets[0].name) next = { ...next, name: assets[0].name };
     projectRef.current = next;
     setProject(next);
     setSelectedClipId(lastClipId);
     setAssetRevision((value) => value + 1);
     setNotice({ kind: 'success', text: text('multitrack.imported', { count: assets.length, tracks: addedTracks }) });
-  }, [text]);
+  }, [defaultProjectName, text]);
 
   const scrollToTime = useCallback((seconds) => {
     const el = scrollRef.current;
@@ -608,7 +631,7 @@ export default function MultiTrackWorkspace({
   }, [pxPerSec, scrollLeft, measuredWidth, span]);
 
   const assetPeaks = (assetId) => assetMeta[assetId]?.analysis?.thumbPeaks || null;
-  const assetName = (clip) => clip.name || assetMeta[clip.assetId]?.name || '素材';
+  const assetName = (clip) => clip.name || assetMeta[clip.assetId]?.name || text('multitrack.assetFallback');
   const clipsForTrack = (trackId) => project.clips.filter((clip) => clip.trackId === trackId).sort((a, b) => a.startSec - b.startSec);
   const totalDuration = duration;
   const zoomReadout = formatZoomFactor(zoom);
@@ -645,6 +668,7 @@ export default function MultiTrackWorkspace({
           onSelect={setSelectedAssetId}
           onImported={handleMediaImported}
           onChanged={refreshAssets}
+          onAddToTimeline={addAssetToTimeline}
         />
         <div className="mt-editor" onDragOver={onEditorsDragOver} onDrop={onEditorDropNew}>
           {project.tracks.length === 0 ? (
@@ -841,6 +865,9 @@ export default function MultiTrackWorkspace({
                     onToggleEffects={onToggleEffects}
                     onLufsChange={onLufsChange}
                     onResetEffects={onResetEffects}
+                    playing={playing}
+                    playDisabled={busy !== null || project.clips.length === 0}
+                    onTogglePlay={togglePlay}
                   />
                 </section>
               </>

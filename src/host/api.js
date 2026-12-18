@@ -268,17 +268,20 @@ export function createStudioApi({
       if (!(bytes instanceof Uint8Array) || bytes.length === 0) {
         const error = new Error('录音检查点数据为空');
         error.status = 400;
+        error.code = 'EMPTY_RECORDING_CHUNK';
         throw error;
       }
       if (bytes.length > 64 * 1024 * 1024) {
         const error = new Error('单次录音检查点超过 64 MB');
         error.status = 413;
+        error.code = 'RECORDING_CHUNK_TOO_LARGE';
         throw error;
       }
       const meta = await readRecordingDraftMeta();
       if (!meta) {
         const error = new Error('没有进行中的录音草稿');
         error.status = 409;
+        error.code = 'NO_ACTIVE_RECORDING_DRAFT';
         throw error;
       }
       if (meta.format === 'pcm-f32') {
@@ -287,21 +290,25 @@ export function createStudioApi({
         if (!(nextChannels > 0) || !(nextRate > 0)) {
           const error = new Error('PCM 录音检查点缺少声道或采样率');
           error.status = 400;
+          error.code = 'INVALID_RECORDING_DRAFT';
           throw error;
         }
         if (meta.channels && meta.channels !== nextChannels) {
           const error = new Error('录音检查点声道数不一致');
           error.status = 400;
+          error.code = 'RECORDING_CHANNELS_MISMATCH';
           throw error;
         }
         if (meta.sampleRate && meta.sampleRate !== nextRate) {
           const error = new Error('录音检查点采样率不一致');
           error.status = 400;
+          error.code = 'RECORDING_RATE_MISMATCH';
           throw error;
         }
         if (bytes.length % (4 * nextChannels) !== 0) {
           const error = new Error('PCM 录音检查点长度无效');
           error.status = 400;
+          error.code = 'INVALID_RECORDING_DRAFT';
           throw error;
         }
         await appendFile(recordingDraftDataPath, bytes);
@@ -328,6 +335,7 @@ export function createStudioApi({
       if (!meta) {
         const error = new Error('没有可恢复的录音草稿');
         error.status = 404;
+        error.code = 'NO_RECOVERABLE_RECORDING_DRAFT';
         throw error;
       }
       try {
@@ -336,6 +344,7 @@ export function createStudioApi({
         if (error.code === 'ENOENT') {
           const missing = new Error('没有可恢复的录音草稿');
           missing.status = 404;
+          missing.code = 'NO_RECOVERABLE_RECORDING_DRAFT';
           throw missing;
         }
         throw error;

@@ -29,7 +29,11 @@ async function parseJson(res) {
 function decodeContextInstance() {
   if (decodeContext) return decodeContext;
   const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
-  if (!Ctor) throw new Error('当前环境缺少 Web Audio 解码能力');
+  if (!Ctor) {
+    const error = new Error('Audio decoding is not available');
+    error.code = 'AUDIO_DECODE_UNSUPPORTED';
+    throw error;
+  }
   decodeContext = new Ctor({ latencyHint: 'playback' });
   return decodeContext;
 }
@@ -97,7 +101,11 @@ export async function fetchLibraryStats() {
 }
 
 export async function uploadLibraryFile(file, { onStage = () => {} } = {}) {
-  if (!file) throw new Error('没有选择文件');
+  if (!file) {
+    const error = new Error('No file was selected');
+    error.code = 'NO_FILE_SELECTED';
+    throw error;
+  }
   onStage('upload');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const params = new URLSearchParams({ name: file.name || 'audio', mime: file.type || '' });

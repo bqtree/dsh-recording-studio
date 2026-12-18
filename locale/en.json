@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Recording studio",
-    "description": "ASMR solo studio inside DeepSeek Harness: raw lossless microphone capture, waveform editing, 7.5 kHz sibilance EQ, compressor, reverb, delay, ASMR presets, LUFS loudness and 24-bit WAV export.",
-    "detail": "docs/DETAIL.md"
+    "description": "Record a take, layer a little ambience, and arrange sounds on a simple timeline inside DSH. Includes a local media library, basic tone controls, and WAV export; arranging and multitrack tools are still being refined."
   }
 }

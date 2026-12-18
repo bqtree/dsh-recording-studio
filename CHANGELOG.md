@@ -4,7 +4,37 @@ All notable changes to this project are documented here. The project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic
 versioning for the DSH plugin package.
 
-## [Unreleased] — unified single-workbench layout
+## [0.6.0] - 2026-12-19
+
+### Changed — DSH-native look, language and sharing docs
+
+- Client styles stay on DSH theme tokens only; the import sheet now uses the
+  host overlay surface, and the page inherits the host `color-scheme` so native
+  controls follow light/dark themes.
+- The sidebar glyph and `icon.svg` now share one microphone-with-waveform
+  motif. The plugin icon is a self-contained 36-unit SVG that reads at row
+  size and in both themes.
+- Finished localizing the unified workbench: project/mix/asset/recording
+  fallbacks, recorded-role assignment and client/Host error messages now go
+  through the zh/en dictionaries instead of hardcoded Chinese. Changing the
+  DSH language keeps an untouched project title in step.
+- Kept the main transport in reach: the right inspector scrolls inside a
+  bounded sticky panel, the transport bar sticks to the bottom, and the
+  tuning header has its own Play/Pause button. Each library item also has an
+  explicit “add to new track at playhead” button, and library search now
+  includes notes and original filenames.
+- Unified creator-facing terminology on “轨道 / track” (instead of mixing
+  “轴” and “轨道”), corrected the empty-state guidance, and localized
+  recording-checkpoint and mixdown error codes returned by the Host.
+- `locale/{zh,en}.json` now carry a shorter, creator-facing plugin
+  description and no longer point at the stale v0.2 detail page; Plugin
+  Manager falls back to the rewritten README.
+- Rewrote `README.md` for creators and for sharing: what the unified
+  workbench actually does today, honest limitations, install/update steps,
+  local file layout, configuration, packaging notes and troubleshooting.
+- `cordis.patch.yml` no longer hardcodes a machine-specific `outputDir`. The
+  default is `$DSH_HOME/recording-studio`; existing installations can keep
+  their own recordings folder through a profile-level override.
 
 ### Changed
 
@@ -46,7 +76,7 @@ versioning for the DSH plugin package.
   disconnects or MediaRecorder errors. Final captured PCM has a fallback
   assembly from observed chunks if the worklet stop reply is lost.
 - Pure `shared/recording-recovery.js` helpers (interleave/assemble/deinterleave
-  float32 draft), new unit and Host integration tests; total tests 127.
+  float32 draft), new unit and Host integration tests.
 
 ### Fixed (recorder host preflight / state)
 

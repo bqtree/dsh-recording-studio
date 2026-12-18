@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { DICTS } from '../../src/client/i18n.js';
+import { errorMessage } from '../../src/client/error-text.js';
 import { PRESET_ORDER } from '../../src/shared/effects.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -19,7 +20,7 @@ test('package manifest declares a bundle, client and display resources', async (
   const patch = await readFile(path.join(root, 'cordis.patch.yml'), 'utf8');
   assert.match(patch, /id: recording-studio/);
   assert.match(patch, /name: '@local\/dsh-recording-studio'/);
-  for (const file of ['index.js', 'lib/client.js', 'locale/zh.json', 'locale/en.json', 'icon.svg', 'docs/DETAIL.md']) {
+  for (const file of ['index.js', 'lib/client.js', 'locale/zh.json', 'locale/en.json', 'icon.svg']) {
     const info = await stat(path.join(root, file));
     assert.ok(info.size > 0, `${file} is empty`);
   }
@@ -51,15 +52,17 @@ test('manifest is release-ready: metadata, scripts and runtime files are all pre
   }
 });
 
-test('locale metadata names existing detail documents and the icon is self-contained SVG', async () => {
+test('locale metadata is modest, localized and falls back to the README; the icon is self-contained SVG', async () => {
   for (const id of ['zh', 'en']) {
     const meta = JSON.parse(await readFile(path.join(root, 'locale', `${id}.json`), 'utf8')).meta;
-    assert.ok(meta.title && meta.description && meta.detail);
-    await stat(path.join(root, meta.detail));
+    assert.ok(meta.title && meta.description);
+    assert.equal(meta.detail, undefined, 'stale text detail page should yield to the README');
+    assert.ok(meta.description.length < 220, 'plugin row description should stay concise');
   }
   const icon = await readFile(path.join(root, 'icon.svg'), 'utf8');
   assert.match(icon, /^<svg[^>]*viewBox="0 0 36 36"/);
-  assert.ok(!/<script|<style|<image|<foreignObject/i.test(icon));
+  assert.match(icon, /<linearGradient/);
+  assert.ok(!/<script|<style|<image|<foreignObject|<text/i.test(icon));
   assert.ok((await stat(path.join(root, 'icon.svg'))).size < 256 * 1024);
 });
 
@@ -156,17 +159,58 @@ test('zh and en dictionaries have identical keys, placeholders and preset labels
     assert.ok(DICTS.zh[`preset.${id}`], `missing zh preset label ${id}`);
     assert.ok(DICTS.en[`preset.${id}`], `missing en preset label ${id}`);
   }
-  assert.match(DICTS.zh['footer'], /v0\.5\.0/);
-  assert.match(DICTS.en['footer'], /v0\.5\.0/);
+  assert.match(DICTS.zh['footer'], /v0\.6\.0/);
+  assert.match(DICTS.en['footer'], /v0\.6\.0/);
 });
 
-test('client stylesheet uses DSH theme tokens and no literal hex colors', async () => {
+test('client stylesheet uses only known DSH theme tokens and no literal hex colors', async () => {
   const css = await readFile(path.join(root, 'src/client/style.css'), 'utf8');
   assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(css), 'literal hex color found in stylesheet');
   assert.match(css, /var\(--dsw-alias-bg-base\)/);
   assert.match(css, /var\(--dsw-alias-brand-primary\)/);
-  for (const file of ['index.jsx', 'TimelineEditor.jsx', 'engine.js', 'format.js', 'i18n.js', 'history.js']) {
+  assert.match(css, /var\(--dsw-alias-bg-overlay\)/);
+  assert.match(css, /color-scheme: inherit/);
+  const known = new Set([
+    '--dsw-alias-bg-base', '--dsw-alias-bg-layer-1', '--dsw-alias-bg-layer-2',
+    '--dsw-alias-bg-overlay', '--dsw-alias-border-l1', '--dsw-alias-border-l2',
+    '--dsw-alias-brand-primary', '--dsw-alias-label-primary', '--dsw-alias-label-secondary',
+    '--dsw-alias-state-error-primary', '--dsw-alias-state-idle-primary',
+    '--dsw-alias-state-success-primary', '--dsw-alias-state-warn-primary',
+    '--dsw-specific-sidebar-fill',
+  ]);
+  for (const match of css.matchAll(/var\((--dsw-[a-z0-9-]+)\)/g)) {
+    assert.ok(known.has(match[1]), `unknown DSH theme token: ${match[1]}`);
+  }
+  for (const file of ['index.jsx', 'TimelineEditor.jsx', 'engine.js', 'format.js', 'i18n.js', 'history.js', 'error-text.js']) {
     const source = await readFile(path.join(root, 'src/client', file), 'utf8');
     assert.ok(!/@deepseek-ai\/dsh-client-ui-/.test(source), `${file} imports a Harness Client UI package`);
+  }
+});
+
+test('the bundle patch stays machine-independent for sharing', async () => {
+  const patch = await readFile(path.join(root, 'cordis.patch.yml'), 'utf8');
+  assert.ok(!/outputDir|libraryDir|[A-Za-z]:\\/.test(patch), 'personal paths belong in a profile override');
+  assert.match(patch, /id: recording-studio/);
+  assert.match(patch, /name: '@local\/dsh-recording-studio'/);
+});
+
+test('unified workbench strings and known error codes follow the DSH locale', async () => {
+  for (const file of ['index.jsx', 'MultiTrackWorkspace.jsx', 'MediaPanel.jsx', 'ImportSheet.jsx', 'TuningPanel.jsx', 'RecorderPanel.jsx']) {
+    const lines = (await readFile(path.join(root, 'src/client', file), 'utf8')).split(/\r?\n/);
+    lines.forEach((line, index) => {
+      if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
+      assert.ok(!/[\u4e00-\u9fff]/.test(line), `hardcoded CJK copy in ${file}:${index + 1}`);
+    });
+  }
+  const en = (key) => DICTS.en[key] || key;
+  const zh = (key) => DICTS.zh[key] || key;
+  assert.equal(errorMessage({ code: 'ASSET_TOO_LARGE', message: 'x' }, en), DICTS.en['error.assetTooLarge']);
+  assert.equal(errorMessage({ code: 'OFFLINE_AUDIO_UNSUPPORTED', message: 'x' }, zh), DICTS.zh['error.offlineUnsupported']);
+  assert.equal(errorMessage({ code: 'NO_ACTIVE_RECORDING_DRAFT', message: 'x' }, en), DICTS.en['error.noActiveRecordingDraft']);
+  assert.equal(errorMessage({ code: 'MISSING_ASSET_PCM', message: 'x' }, en), DICTS.en['error.missingAssetPcm']);
+  assert.equal(errorMessage({ code: 'SAMPLE_RATE_MISMATCH', message: 'x' }, en), DICTS.en['error.sampleRateMismatch']);
+  assert.equal(errorMessage({ message: 'raw detail' }, en), 'raw detail');
+  for (const key of ['multitrack.projectName', 'multitrack.mixName', 'multitrack.assetFallback', 'multitrack.recoveredName', 'recordingName']) {
+    assert.ok(DICTS.zh[key] && DICTS.en[key], `missing localized fallback ${key}`);
   }
 });

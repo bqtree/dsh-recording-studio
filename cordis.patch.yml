@@ -1,5 +1,3 @@
 - insert:
     - id: recording-studio
       name: '@local/dsh-recording-studio'
-      config:
-        outputDir: 'F:\asmr\recordings'

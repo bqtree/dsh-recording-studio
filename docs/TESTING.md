@@ -76,5 +76,10 @@ verified in the app:
   analysis, metadata edits, audition, filters, list/grid, trash/restore/
   permanent delete, load/replace/append + undo, draft autosave). Library usage
   count/guard is implemented and tested at the Host layer; the single-track
-  UI does not yet provide a usageProvider, so cards show 0 usage until the
-  multi-track project store lands in 0.5.0.
+  UI does not yet provide a usageProvider, and the unified workbench does not
+  wire project usage into it either, so usage counts remain 0.
+- The unified v0.6 workbench was checked in the running DSH desktop app for
+  plugin metadata/icon, README fallback details, light zh UI, record-tab Host
+  preflight, local output directory override and responsive source rules.
+  Real microphone capture, dark theme rendering and an English-locale visual
+  pass remain manual checks in DSH Desktop.

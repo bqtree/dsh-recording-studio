@@ -171,7 +171,11 @@ export function effectTailSeconds(params, enabled) {
 export async function renderProcessedPcm(pcm, params, enabled = true) {
   if (!enabled) return clonePcm(pcm);
   const Offline = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
-  if (!Offline) throw new Error('当前环境缺少离线音频渲染能力');
+  if (!Offline) {
+    const error = new Error('Offline audio rendering is not available');
+    error.code = 'OFFLINE_AUDIO_UNSUPPORTED';
+    throw error;
+  }
   const tail = effectTailSeconds(params, enabled);
   const latencyFrames = 2 * Math.ceil(COMPRESSOR_LOOKAHEAD_SECONDS * pcm.sampleRate);
   const tailFrames = Math.ceil(tail * pcm.sampleRate);
@@ -212,7 +216,11 @@ export class StudioEngine {
   async ensureContext() {
     if (!this.ctx) {
       const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
-      if (!Ctor) throw new Error('当前环境缺少 Web Audio 支持');
+      if (!Ctor) {
+        const error = new Error('Web Audio is not available');
+        error.code = 'WEBAUDIO_UNSUPPORTED';
+        throw error;
+      }
       this.ctx = new Ctor({ latencyHint: 'interactive' });
     }
     if (this.ctx.state === 'suspended') await this.ctx.resume();

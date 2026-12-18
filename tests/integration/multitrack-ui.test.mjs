@@ -45,7 +45,7 @@ test('StudioPage renders one unified workspace: media, tracks, recording and tun
   assert.ok(!/multitrack\.tabTuning/.test(workbench), 'tuning is no longer a top-level inspector tab');
   assert.match(workbench, /rightTab === 'record'[\s\S]*?<RecorderPanel[\s\S]*?st-record-settings[\s\S]*?multitrack\.recordSettings[\s\S]*?<TuningPanel/);
   const media = await read('src/client/MediaPanel.jsx');
-  for (const token of ['draggable', 'onDragStart', 'application/x-rs-asset', 'uploadLibraryFile', 'audition', 'onDrop']) {
+  for (const token of ['draggable', 'onDragStart', 'application/x-rs-asset', 'uploadLibraryFile', 'audition', 'onDrop', 'onAddToTimeline', 'asset.notes', 'st-media-add']) {
     assert.ok(media.includes(token), `MediaPanel missing ${token}`);
   }
 });
@@ -67,6 +67,7 @@ test('MultiTrackWorkspace is composed from small pieces and wires import, mixdow
     'alignExportLoudness', 'encodeWav', 'fetchAllAssets', 'decodeAudioBytes', 'onClipPointerDown',
     'setInspectorOpen', 'setZoomFactor', 'ImportSheet', 'selectedClipId', 'playheadRef',
     'handleImportPlan', 'exportMix', 'inspectorOpen', 'ResizeObserver',
+    'addAssetToTimeline', 'onTogglePlay', 'playDisabled',
   ]) assert.ok(source.includes(token), `MultiTrackWorkspace missing ${token}`);
   assert.match(source, /plan\.splitChannels && asset\.channels > 1/);
   assert.match(source, /channelCount === 2 \? \(channelIndex === 0 \? 'L' : 'R'\)/);
@@ -90,9 +91,11 @@ test('ImportSheet supports new-axis/existing-track/start/channel options and emi
 
 test('multi-track styles and built bundle include the new workspace', async () => {
   const css = await read('src/client/style.css');
-  for (const cls of ['.mt', '.mt-toolbar', '.mt-workbench', '.mt-grid', '.mt-track-head', '.mt-lane', '.mt-clip', '.mt-playhead', '.mt-inspector', '.mt-transport', '.mt-import-sheet', '.mt-import-table', '.mt-pill']) {
+  for (const cls of ['.mt', '.mt-toolbar', '.mt-workbench', '.mt-grid', '.mt-track-head', '.mt-lane', '.mt-clip', '.mt-playhead', '.mt-inspector', '.mt-transport', '.mt-import-sheet', '.mt-import-table', '.mt-pill', '.st-media-add', '.st-tuning-actions']) {
     assert.ok(css.includes(cls), `missing multi-track style ${cls}`);
   }
+  assert.match(css, /\.mt-inspector \{[^}]*max-height: calc\(100vh - 220px\)[^}]*overflow-y: auto/);
+  assert.match(css, /\.mt-transport \{[^}]*position: sticky; bottom: 8px/);
   assert.match(css, /\.mt-workbench\.is-inspector-hidden \{ grid-template-columns: minmax\(0, 1fr\); \}/);
   assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(css));
   const bundle = await read('lib/client.js');

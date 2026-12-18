@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { decodeAudioBuffer, fetchAssetBytes, getSharedAudioContext, patchAsset, uploadLibraryFile } from './library-client.js';
 import { inferRoleFromName, sanitizeDisplayName } from '../shared/library-model.js';
 import { fmtTime } from './format.js';
+import { errorMessage } from './error-text.js';
 import WaveThumb from './WaveThumb.jsx';
 
 /** Compact media bay for the unified studio: import, search, audition, drag to timeline. */
-export default function MediaPanel({ t, assets = [], selectedAssetId, onSelect, onImported, onChanged }) {
+export default function MediaPanel({ t, assets = [], selectedAssetId, onSelect, onImported, onChanged, onAddToTimeline }) {
   const text = typeof t === 'function' ? t : (key) => key;
   const inputRef = useRef(null);
   const audioRef = useRef(null);
@@ -42,7 +43,7 @@ export default function MediaPanel({ t, assets = [], selectedAssetId, onSelect, 
     const q = query.trim().toLowerCase();
     return assets
       .filter((asset) => !asset.deletedAt && (scope !== 'favorite' || asset.favorite))
-      .filter((asset) => !q || [asset.name, asset.role || '', ...(asset.tags || [])].join(' ').toLowerCase().includes(q))
+      .filter((asset) => !q || [asset.name, asset.originalName || '', asset.role || '', asset.notes || '', ...(asset.tags || [])].join(' ').toLowerCase().includes(q))
       .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   }, [assets, query, scope]);
 
@@ -63,7 +64,7 @@ export default function MediaPanel({ t, assets = [], selectedAssetId, onSelect, 
         }
         if (asset) { lastId = asset.id; onImported && onImported(asset); }
       } catch (err) {
-        setError(`${file.name}: ${String((err && err.message) || err)}`);
+        setError(`${file.name}: ${errorMessage(err, text)}`);
       }
     }
     setImporting(null);
@@ -82,8 +83,8 @@ export default function MediaPanel({ t, assets = [], selectedAssetId, onSelect, 
     try {
       await patchAsset(asset.id, { favorite: !asset.favorite });
       if (onChanged) onChanged();
-    } catch (err) { setError(String((err && err.message) || err)); }
-  }, [onChanged]);
+    } catch (err) { setError(errorMessage(err, text)); }
+  }, [onChanged, text]);
 
   const audition = useCallback(async (event, asset) => {
     event.stopPropagation();
@@ -111,9 +112,9 @@ export default function MediaPanel({ t, assets = [], selectedAssetId, onSelect, 
     } catch (err) {
       loadingRef.current = false;
       setAuditionId(null);
-      setError(String((err && err.message) || err));
+      setError(errorMessage(err, text));
     }
-  }, [stopAudition]);
+  }, [stopAudition, text]);
 
   const onDragStart = useCallback((event, asset) => {
     try {
@@ -192,6 +193,7 @@ export default function MediaPanel({ t, assets = [], selectedAssetId, onSelect, 
                 </div>
                 <div className="st-media-item-actions">
                   <button type="button" className={`st-media-icon-btn${asset.favorite ? ' is-on' : ''}`} aria-label={asset.favorite ? text('library.unfavorite') : text('library.favorite')} aria-pressed={!!asset.favorite} onClick={(event) => toggleFavorite(event, asset)}>{asset.favorite ? '★' : '☆'}</button>
+                  <button type="button" className="st-media-add" aria-label={text('multitrack.addToTimelineShort')} title={text('multitrack.addToTimelineShort')} onClick={(event) => { event.stopPropagation(); if (onAddToTimeline) onAddToTimeline(asset); }}>＋</button>
                   <button type="button" className="st-media-play" aria-label={auditionId === asset.id ? text('library.stopAudition') : text('library.audition')} onClick={(event) => audition(event, asset)}>{auditionId === asset.id ? '■' : '▶'}</button>
                 </div>
               </div>

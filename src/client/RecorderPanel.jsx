@@ -4,6 +4,7 @@ import { encodeWav16 } from '../shared/wav.js';
 import { decodeAudioBytes } from './library-client.js';
 import { assemblePcmChunks, deinterleaveFloat32Draft, interleavePcmChunks } from '../shared/recording-recovery.js';
 import { fmtTime } from './format.js';
+import { errorMessage } from './error-text.js';
 
 const DRAFT_API = '/recording-studio/api/recording-draft';
 
@@ -14,6 +15,7 @@ async function draftRequest(path, options = {}) {
   if (!res.ok || !data || data.ok === false) {
     const error = new Error((data && data.error) || `HTTP ${res.status}`);
     error.status = res.status;
+    error.code = data && data.code;
     throw error;
   }
   return data;
@@ -43,7 +45,7 @@ async function flushPcmCheckpoint(state) {
     if (state.onCheckpointChange) state.onCheckpointChange();
   } catch (error) {
     state.pendingPcm = [...chunks, ...state.pendingPcm];
-    state.lastCheckpointError = String((error && error.message) || error);
+    state.lastCheckpointError = errorMessage(error, state.localize);
     if (state.onCheckpointChange) state.onCheckpointChange();
   } finally {
     state.checkpointBusy = false;
@@ -67,7 +69,7 @@ async function flushEncodedCheckpoint(state) {
     if (state.onCheckpointChange) state.onCheckpointChange();
   } catch (error) {
     state.pendingEncoded = [...blobs, ...state.pendingEncoded];
-    state.lastCheckpointError = String((error && error.message) || error);
+    state.lastCheckpointError = errorMessage(error, state.localize);
     if (state.onCheckpointChange) state.onCheckpointChange();
   } finally {
     state.checkpointBusy = false;
@@ -112,10 +114,10 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
       if (!mountedRef.current) return false;
       const status = Number(err && err.status);
       setHostState(status === 404 || status === 405 ? 'missing' : 'error');
-      setHostError(String((err && err.message) || err));
+      setHostError(errorMessage(err, text));
       return false;
     }
-  }, []);
+  }, [text]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -160,13 +162,13 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
         const pcm = await decodeAudioBytes(bytes);
         wavBytes = encodeWav16(pcm);
       }
-      const base = (recovery.name || '恢复录音').replace(/\.wav$/i, '');
+      const base = (recovery.name || text('multitrack.recoveredName')).replace(/\.wav$/i, '');
       const file = new File([wavBytes], `${base}.wav`, { type: 'audio/wav' });
       await onRecordedFile(file);
       await draftRequest('', { method: 'DELETE' }).catch(() => {});
       if (mountedRef.current) { setRecovery(null); setError(''); }
     } catch (err) {
-      if (mountedRef.current) setError(`${text('multitrack.recoveryFailed')} ${String((err && err.message) || err)}`);
+      if (mountedRef.current) setError(`${text('multitrack.recoveryFailed')} ${errorMessage(err, text)}`);
     } finally {
       if (mountedRef.current) setRecoveryBusy(false);
     }
@@ -179,11 +181,11 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
       await draftRequest('', { method: 'DELETE' });
       if (mountedRef.current) setRecovery(null);
     } catch (err) {
-      if (mountedRef.current) setError(String((err && err.message) || err));
+      if (mountedRef.current) setError(errorMessage(err, text));
     } finally {
       if (mountedRef.current) setRecoveryBusy(false);
     }
-  }, [recoveryBusy]);
+  }, [recoveryBusy, text]);
 
   const refreshDevices = useCallback(async () => {
     try {
@@ -219,7 +221,9 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
       // Persist any final pending chunk before handing the take over; the draft
       // stays on disk if the library upload fails and becomes recoverable.
       await flushCheckpoint(state);
-      const name = state.recordingName ? `${state.recordingName}.wav` : `录音_${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}.wav`;
+      const name = state.recordingName
+        ? `${state.recordingName}.wav`
+        : `${text('recordingName')}_${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}.wav`;
       const file = new File([bytes], name, { type: 'audio/wav' });
       if (mountedRef.current) { setRecording(false); setElapsed(0); setBusy(false); }
       stateRef.current = null;
@@ -228,7 +232,7 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
       if (mountedRef.current) { setCheckpointAt(0); setCheckpointError(''); }
     } catch (err) {
       if (mountedRef.current) {
-        setError(`${String((err && err.message) || err)} ${text('multitrack.recoveryKept')}`.trim());
+        setError(`${errorMessage(err, text)} ${text('multitrack.recoveryKept')}`.trim());
         setRecording(false); setBusy(false);
         // Refresh recovery banner from the still-present Host draft.
         try {
@@ -277,8 +281,8 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
       const state = {
         stream, ctx, capture: null, chunks: [], capturedChunks: [], pendingPcm: [], pendingEncoded: [],
         recorder: null, mime: '', finished: false, timer: 0, checkpointTimer: 0, raf: 0,
-        startedAt, checkpointBusy: false, checkpointAt: 0, lastCheckpointError: '',
-        recordingName: `录音_${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}`,
+        startedAt, checkpointBusy: false, checkpointAt: 0, lastCheckpointError: '', localize: text,
+        recordingName: `${text('recordingName')}_${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}`,
       };
       state.onCheckpointChange = () => {
         if (!mountedRef.current) return;
@@ -322,7 +326,7 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
           if (mountedRef.current) setHostState('missing');
           throw new Error(text('multitrack.checkpointHostMissing'));
         }
-        throw new Error(`${text('multitrack.checkpointStartFailed')} ${String((err && err.message) || err)}`);
+        throw new Error(`${text('multitrack.checkpointStartFailed')} ${errorMessage(err, text)}`);
       }
       if (state.recorder) state.recorder.start(250);
       const audioTrack = stream.getAudioTracks ? stream.getAudioTracks()[0] : null;
@@ -371,7 +375,7 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
       stateRef.current = null;
       if (mountedRef.current) {
         setBusy(false);
-        const detail = String((err && err.message) || err);
+        const detail = errorMessage(err, text);
         setError(detail || text('micDenied'));
       }
     }
@@ -406,7 +410,7 @@ export default function RecorderPanel({ t, onRecordedFile, disabled = false }) {
       ) : null}
       {recovery ? (
         <div className="st-recovery-banner" role="status">
-          <div className="st-recovery-title">{text('multitrack.recoveryFound', { name: recovery.name || '录音', duration: fmtTime(recovery.durationSec || 0) })}</div>
+          <div className="st-recovery-title">{text('multitrack.recoveryFound', { name: recovery.name || text('recordingName'), duration: fmtTime(recovery.durationSec || 0) })}</div>
           <p className="rs-hint">{text('multitrack.recoveryHint')}</p>
           <div className="st-recovery-actions">
             <button type="button" className="rs-btn rs-btn-primary rs-btn-small" disabled={recoveryBusy || busy} onClick={recoverDraft}>{recoveryBusy ? text('multitrack.recovering') : text('multitrack.recover')}</button>

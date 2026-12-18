@@ -104,7 +104,7 @@ test('library and workspace styles define the new surfaces with theme tokens onl
 
 test('built client bundle includes the asset library workspace and current translation version', async () => {
   const bundle = await read('lib/client.js');
-  for (const marker of ['rs-lib-card', 'rs-lib-dropmask', 'library.appendCurrent', 'library.singleTrackHint', 'workspace.library', 'v0.5.0']) {
+  for (const marker of ['rs-lib-card', 'rs-lib-dropmask', 'library.appendCurrent', 'library.singleTrackHint', 'workspace.library', 'v0.6.0']) {
     assert.ok(bundle.includes(marker), `bundle missing ${marker}`);
   }
 });
