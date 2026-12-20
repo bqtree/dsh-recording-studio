@@ -39,6 +39,7 @@
     "cordis.patch.yml",
     "locale",
     "docs",
+    "assets",
     "icon.svg",
     "README.md",
     "CHANGELOG.md",
