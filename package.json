@@ -1,6 +1,6 @@
 {
   "name": "dsh-recording-studio",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "type": "module",
   "description": "A local-first recording and simple multitrack studio inside DeepSeek Harness.",
   "license": "MIT",
@@ -22,7 +22,7 @@
     "web-audio"
   ],
   "engines": {
-    "dsh": "^0.3.0-rc.3",
+    "dsh": ">=0.3.0-rc.3",
     "node": "^22.19.0 || >=24.0.0"
   },
   "exports": {

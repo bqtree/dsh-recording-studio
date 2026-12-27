@@ -4,7 +4,7 @@ const dict = {
   "title": "Estudio de grabación",
   "subtitle": "Graba · línea de tiempo multipista · edición precisa · ajuste de sonido",
   "kicker": "DSH · ESTUDIO DE AUDIO",
-  "footer": "Estudio de grabación v0.7.0 · Los archivos se guardan en este equipo",
+  "footer": "Estudio de grabación v0.7.1 · Los archivos se guardan en este equipo",
   "saveDir": "Carpeta de guardado",
   "status.ready": "Listo",
   "status.recording": "Grabando",

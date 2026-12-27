@@ -4,7 +4,7 @@
 
 - Node.js `^22.19.0` or `>=24.0.0` (the CI matrix runs Node 22 and 24)
 - npm (the lockfile is committed)
-- Optional for local UI verification: DeepSeek Harness Desktop `0.3.0-rc.3`
+- Optional for local UI verification: DeepSeek Harness Desktop `0.4.0-rc.1`
 
 ## Local workflow
 

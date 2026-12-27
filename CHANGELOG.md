@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic
 versioning for the DSH plugin package.
 
+## [0.7.1] - 2026-12-27
+
+### Fixed
+
+- Replaced the 0.3-only `engines.dsh` range `^0.3.0-rc.3` with the
+  open-ended lower-bound range `>=0.3.0-rc.3`. DSH 0.4 prereleases such as
+  `0.4.0-rc.1` and later releases are now accepted instead of being refused
+  at install or startup. The plugin relies on stable Host and Client
+  surfaces and has no required migration items in the DSH 0.4 upgrade guides.
+  Verified by installing the 0.7.1 tarball in a fresh DSH 0.4.0-rc.1 web
+  profile: the sidebar entry loaded and the Host health and library routes
+  returned successfully.
+- Updated the compatibility note in `README.md`, the desktop verification
+  target in `CONTRIBUTING.md`, the footer version in all eight locale
+  dictionaries, and the related test assertions.
+
+### Added
+
+- Raster storefront icons under `assets/` (`icon-180.png` and
+  `icon-512.png`), included in the npm package's `files` list.
+
 ## [0.7.0] - 2026-12-19
 
 ### Added — every DSH language

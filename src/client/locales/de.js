@@ -4,7 +4,7 @@ const dict = {
   "title": "Aufnahmestudio",
   "subtitle": "Aufnehmen · mehrspurig arrangieren · fein bearbeiten · Klang formen",
   "kicker": "DSH · AUDIO-WERKSTATT",
-  "footer": "Aufnahmestudio v0.7.0 · Dateien bleiben auf diesem Computer",
+  "footer": "Aufnahmestudio v0.7.1 · Dateien bleiben auf diesem Computer",
   "saveDir": "Speicherordner",
   "status.ready": "Bereit",
   "status.recording": "Aufnahme läuft",

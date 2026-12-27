@@ -4,7 +4,7 @@ const dict = {
   "title": "Estúdio de gravação",
   "subtitle": "Grave, aproxime, edite em várias faixas, molde e ajuste o som",
   "kicker": "DSH · ESPAÇO DE ÁUDIO",
-  "footer": "Estúdio de gravação v0.7.0 · Os arquivos ficam neste computador",
+  "footer": "Estúdio de gravação v0.7.1 · Os arquivos ficam neste computador",
   "saveDir": "Pasta de salvamento",
   "status.ready": "Pronto",
   "status.recording": "Gravando",

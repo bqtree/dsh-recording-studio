@@ -4,7 +4,7 @@ const dict = {
   "title": "Studio d'enregistrement",
   "subtitle": "Enregistrement · montage multipiste · retouches fines · réglages du son",
   "kicker": "DSH · ATELIER AUDIO",
-  "footer": "Studio d'enregistrement v0.7.0 · Fichiers conservés sur cet ordinateur",
+  "footer": "Studio d'enregistrement v0.7.1 · Fichiers conservés sur cet ordinateur",
   "saveDir": "Dossier de sauvegarde",
   "status.ready": "Prêt",
   "status.recording": "Enregistrement en cours",

@@ -16,7 +16,7 @@ test('package manifest declares a bundle, client and display resources', async (
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml');
   assert.equal(pkg.dsh.client.platform, 'web');
   assert.equal(pkg.exports['./client'], './lib/client.js');
-  assert.match(pkg.engines.dsh, /0\.3\.0-rc\.3/);
+  assert.equal(pkg.engines.dsh, '>=0.3.0-rc.3');
   const patch = await readFile(path.join(root, 'cordis.patch.yml'), 'utf8');
   assert.match(patch, /id: recording-studio/);
   assert.match(patch, /name: 'dsh-recording-studio'/);
@@ -173,7 +173,7 @@ test('all supported dictionaries have identical keys, placeholders and preset la
     for (const id of PRESET_ORDER) {
       assert.ok(DICTS[lang][`preset.${id}`], `missing ${lang} preset label ${id}`);
     }
-    assert.match(DICTS[lang]['footer'], /v0\.7\.0/);
+    assert.match(DICTS[lang]['footer'], /v0\.7\.1/);
   }
 });
 

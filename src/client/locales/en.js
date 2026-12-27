@@ -4,7 +4,7 @@ const dict = {
   "title": "Recording studio",
   "subtitle": "Record, zoom, multitrack edit, shape and tune",
   "kicker": "DSH · AUDIO WORKSPACE",
-  "footer": "Recording Studio v0.7.0 · Files stay on this computer",
+  "footer": "Recording Studio v0.7.1 · Files stay on this computer",
   "saveDir": "Save folder",
   "status.ready": "Ready",
   "status.recording": "Recording",

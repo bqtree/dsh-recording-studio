@@ -4,7 +4,7 @@ const dict = {
   "title": "录音室",
   "subtitle": "录音 · 多轨时间线 · 精细剪辑 · 音效调音",
   "kicker": "DSH · 音频工作台",
-  "footer": "录音室 v0.7.0 · 文件保存在本机",
+  "footer": "录音室 v0.7.1 · 文件保存在本机",
   "saveDir": "保存目录",
   "status.ready": "就绪",
   "status.recording": "正在录音",
