@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses semantic
 versioning for the DSH plugin package.
 
+## [Unreleased]
+
+### Documentation
+
+- Added two screenshots of the unified workbench and the recording/tuning panel
+  to `README.md`, taken from the 0.7.1 package running in DSH 0.4.0-rc.1.
+- Added `screenshots.json` so plugin storefronts can pick up the same images.
+
 ## [0.7.1] - 2026-12-27
 
 ### Fixed
